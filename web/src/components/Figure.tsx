@@ -133,3 +133,56 @@ export function hexMix(hue: string, k: number, off: string): string {
   const c = a.map((v, i) => Math.round(v + (b[i] - v) * k))
   return `rgb(${c[0]},${c[1]},${c[2]})`
 }
+
+// Studio body: every scored muscle group starts as an empty outline and fills
+// from the bottom to its lift's percentile, like a glass. Tone by rank (the
+// weakest can carry the accent), so the level, not the hue, is the reading.
+export type Tone = 'acc' | 'tone-1' | 'tone-2' | 'tone-3'
+
+function FillView({ parts, percentiles, tones, onHover }: {
+  parts: Part[]; percentiles: Lit; tones: Record<Lift, Tone>; onHover?: (l: Lift | null) => void
+}) {
+  const lifts: Lift[] = ['squat', 'bench', 'deadlift']
+  return (
+    <>
+      <g className="sil">{parts.map((p, k) => <path key={k} d={p.d} />)}</g>
+      {parts.map((p, k) => (
+        <path key={k} d={p.d} data-lift={p.lift ?? ''} className={p.lift ? 'm base' : 'm off'}
+          onMouseEnter={onHover && p.lift ? () => onHover(p.lift) : undefined}
+          onMouseLeave={onHover && p.lift ? () => onHover(null) : undefined} />
+      ))}
+      {lifts.map((l) => {
+        const own = parts.filter((p) => p.lift === l)
+        if (own.length === 0) return null
+        const empty = Math.max(0, Math.min(100, 100 - percentiles[l]))
+        return (
+          <g key={l} className={`fill fill-${l}`} data-lift={l}
+            style={{ clipPath: `inset(${empty.toFixed(1)}% 0 0 0)`, fill: `var(--${tones[l]})` }}>
+            {own.map((p, k) => (
+              <path key={k} d={p.d} className="m"
+                onMouseEnter={onHover ? () => onHover(l) : undefined}
+                onMouseLeave={onHover ? () => onHover(null) : undefined} />
+            ))}
+          </g>
+        )
+      })}
+    </>
+  )
+}
+
+export function BodyFill({ percentiles, tones, focus = null, onHover }: {
+  percentiles: Lit; tones: Record<Lift, Tone>; focus?: Lift | null; onHover?: (l: Lift | null) => void
+}) {
+  const label = `Each muscle group filled to its percentile: squat ${Math.floor(percentiles.squat)}th, bench ${Math.floor(percentiles.bench)}th, deadlift ${Math.floor(percentiles.deadlift)}th`
+  return (
+    <div className="bodyfill" data-focus={focus ?? undefined}>
+      <svg viewBox="34 4 332 420" role="img" aria-label={label}>
+        <ellipse className="floor" cx="100" cy="408" rx="44" ry="6" />
+        <ellipse className="floor" cx="300" cy="408" rx="44" ry="6" />
+        <g><FillView parts={FRONT} percentiles={percentiles} tones={tones} onHover={onHover} /></g>
+        <g transform="translate(200 0)"><FillView parts={BACK} percentiles={percentiles} tones={tones} onHover={onHover} /></g>
+      </svg>
+      <div className="fb"><span>Front</span><span>Back</span></div>
+    </div>
+  )
+}

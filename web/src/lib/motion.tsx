@@ -52,3 +52,20 @@ export function CountUp({ value, format, children, ms = 900, step = 240 }: {
 
 // Stagger index for the CSS animation helpers (.rise, .grow-y, ...).
 export const i = (n: number) => ({ '--i': n }) as React.CSSProperties
+
+// Rolling digits: each digit is a column 0-9 that slides to its value, so a
+// change reads as the number turning over, not a swap. Non-digits sit still.
+// The accessible text is the plain value.
+export function Roll({ text, className }: { text: string; className?: string }) {
+  return (
+    <span className={`roll${className ? ` ${className}` : ''}`} role="text" aria-label={text}>
+      {text.split('').map((c, k, a) => /[0-9]/.test(c) ? (
+        <span key={a.length - k} className="dg" aria-hidden="true">
+          <span className="col" style={{ transform: `translateY(-${Number(c) * 10}%)` }}>
+            {'0123456789'.split('').map((d) => <span key={d}>{d}</span>)}
+          </span>
+        </span>
+      ) : <span key={a.length - k} className="ch" aria-hidden="true">{c}</span>)}
+    </span>
+  )
+}

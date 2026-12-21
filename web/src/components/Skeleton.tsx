@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react'
+import { BodyFill } from './Figure'
 
 // Loading placeholders in the shape of each screen, built from the screens'
 // own layout classes so they reflow the same way on tablet and phone. The
@@ -20,23 +21,37 @@ const Title = () => (
 function Body({ shape }: { shape: SkeletonShape }) {
   switch (shape) {
     case 'verdict':
+      // Studio's layout: the sentence, the empty body, the lift rows; then
+      // the two cards and the class row. The body outline is drawn for real
+      // (no fill), so the page reads as itself before the numbers land.
       return (
-        <div className="verdict">
-          <div className="col-lifts">
-            {[0, 1, 2].map((k) => <div key={k} className="panel"><B w="40%" /><B w="70%" h={28} style={{ marginTop: 14 }} /><B h={8} style={{ marginTop: 14 }} /></div>)}
-            <div className="panel" style={{ height: 190 }}><B w="30%" /></div>
+        <div className="vstudio">
+          <div className="vhero">
+            <div className="say">
+              <B w="min(300px, 70%)" h={13} />
+              <B w="92%" h={46} style={{ marginTop: 18 }} />
+              <B w="70%" h={46} style={{ marginTop: 12 }} />
+              <B h={14} style={{ marginTop: 26 }} /><B h={14} style={{ marginTop: 10 }} /><B w="60%" h={14} style={{ marginTop: 10 }} />
+              <B h={13} style={{ marginTop: 44 }} /><B w="75%" h={13} style={{ marginTop: 8 }} />
+              <B w={130} h={40} r={999} style={{ marginTop: 18 }} />
+            </div>
+            <figure className="stage">
+              <BodyFill percentiles={{ squat: 0, bench: 0, deadlift: 0 }} tones={{ squat: 'tone-1', bench: 'tone-1', deadlift: 'tone-1' }} />
+              <B w={260} h={13} style={{ marginTop: 18 }} />
+            </figure>
+            <div className="lifts">
+              <B w={90} h={15} /><B w={200} h={12} style={{ marginTop: 10 }} />
+              {[0, 1, 2].map((k) => (
+                <div key={k} className="lift" style={{ paddingBottom: 18 }}>
+                  <div className="t"><B w={64} h={14} /><B w={72} h={44} style={{ marginLeft: 'auto' }} /></div>
+                  <B w={150} h={12} style={{ marginTop: 6 }} /><B h={14} style={{ marginTop: 12 }} /><B h={4} style={{ marginTop: 22 }} />
+                </div>
+              ))}
+            </div>
           </div>
-          <div className="col-verdict centre">
-            <B w="70%" h={30} style={{ margin: '28px auto 0' }} />
-            <B w="55%" h={30} style={{ margin: '10px auto 0' }} />
-            <B w="80%" h={14} style={{ margin: '18px auto 0' }} />
-            <B w={150} h={280} r={75} style={{ margin: '28px auto 0' }} />
-            <div className="herorow">{[0, 1, 2].map((k) => <div key={k} className="cell"><B w="50%" h={12} /><B w="60%" h={22} style={{ marginTop: 6 }} /></div>)}</div>
-          </div>
-          <div className="col-context">
-            <div className="panel" style={{ height: 230 }}><B w="60%" /></div>
-            <div className="panel" style={{ height: 170 }}><B w="50%" /></div>
-            <div className="panel" style={{ height: 110 }}><B w="55%" /></div>
+          <div className="vrow">
+            <div className="vcard"><B w={200} h={15} /><div className="well" style={{ height: 250, marginTop: 14 }} /></div>
+            <div className="vcard"><B w={110} h={15} /><B w="80%" h={64} style={{ marginTop: 22 }} /><B h={13} style={{ marginTop: 14 }} /><B h={13} style={{ marginTop: 26 }} /></div>
           </div>
         </div>
       )
@@ -87,12 +102,15 @@ function Body({ shape }: { shape: SkeletonShape }) {
 
 export function Skeleton({ shape }: { shape: SkeletonShape }) {
   const [slow, setSlow] = useState(false)
+  // A quick answer shouldn't flash a skeleton: hold it back for a moment.
+  const [shown, setShown] = useState(false)
   useEffect(() => {
+    const a = setTimeout(() => setShown(true), 250)
     const t = setTimeout(() => setSlow(true), 2500)
-    return () => clearTimeout(t)
+    return () => { clearTimeout(a); clearTimeout(t) }
   }, [])
   return (
-    <div className="skeleton-screen" role="status" aria-live="polite">
+    <div className={`skeleton-screen${shown ? '' : ' held'}`} role="status" aria-live="polite">
       <span className="sr-only">Loading…</span>
       {slow && <p className="skel-note">Waking the engine. The first visit after a quiet spell takes a few seconds while it loads millions of results.</p>}
       <div aria-hidden="true"><Body shape={shape} /></div>
