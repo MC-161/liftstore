@@ -1,7 +1,7 @@
 import { leaderboard, type RankSpec, type WireLift } from '../api/endpoints'
 import type { LeaderRow } from '../gen/engine_pb'
 import { ErrorState, HeaderStrip, Loading } from '../components/Shell'
-import { abbreviate, int, kg, pctText } from '../lib/format'
+import { int, kg, pctText } from '../lib/format'
 import { EQUIP_LABEL, classGroup, toQuery, type Inputs } from '../lib/inputs'
 import { CountUp, i as stagger } from '../lib/motion'
 import { useSubmit } from '../lib/useSubmit'
@@ -113,59 +113,55 @@ export function Leaderboards({ inputs, params }: { inputs: Inputs; params: URLSe
     })}`, true)
   }
 
+  const you = res.state === 'ok' ? res.data.res.you : undefined
+  const lifters = res.state === 'ok' ? res.data.res.lifters : 0
+  const cls = res.state === 'ok' ? res.data.res.weightClass : ''
+  const custom = c.rank === 'custom'
+  const tabs: [PresetKey, string][] = [...PRESETS, ['custom', 'Your own rule']]
+
   return (
     <>
-      <HeaderStrip inputs={inputs} />
-      <main className="main">
-        <h1 className="large">Who’s ahead, and how.</h1>
-        <p className="subtitle">
-          {res.state === 'ok' ? `${res.data.res.weightClass} kg class · ` : ''}{EQUIP_LABEL[inputs.eq].toLowerCase()} · {inputs.sex === 'm' ? 'men' : 'women'}
-          {res.state === 'ok' && ` · ${int(res.data.res.lifters)} lifters ranked`}
-        </p>
+      <HeaderStrip inputs={inputs} compact />
+      <main className="main board-page">
+        <section className="lb-say">
+          <p className="eyebrow">Leaderboards{cls ? `, ${cls} kg class` : ''}, {EQUIP_LABEL[inputs.eq].toLowerCase()}, {inputs.sex === 'm' ? 'men' : 'women'}</p>
+          <h1 className="headline">
+            {you && lifters > 0
+              ? <>You’d rank <span className="hl">#{int(you.rank)}</span> of {int(lifters)}</>
+              : 'Who’s ahead, and how.'}
+          </h1>
+          <p className="lede">{describe(c)} Tap anyone to compare with them lift by lift.</p>
+        </section>
 
-        <div className="composer panel">
-          <span className="label">Rank by</span>
-          {/* Always shows the custom rule; under a preset it's dimmed, and
-              touching any part of it switches to custom. */}
-          <Select value={c.a} dim={c.rank !== 'custom'} options={['squat', 'bench', 'deadlift', 'total']}
-            onChange={(v) => set({ rank: 'custom', a: v as LiftKey })} />
-          <Select value={c.op} dim={c.rank !== 'custom'} options={['minus', 'plus', 'ratio', 'none']}
-            labels={{ minus: 'minus', plus: 'plus', ratio: 'divided by', none: '(alone)' }}
-            onChange={(v) => set({ rank: 'custom', op: v as OpKey })} />
-          {c.op !== 'none' && (
-            <>
-              <Select value={c.b} dim={c.rank !== 'custom'} options={['squat', 'bench', 'deadlift', 'total']}
-                onChange={(v) => set({ rank: 'custom', b: v as LiftKey })} />
-            </>
-          )}
-          <span className="label faint">IN</span>
-          <Select value={c.am} dim={c.rank !== 'custom'} options={c.op === 'ratio' ? ['kg'] : ['pct', 'kg']}
-            labels={{ pct: 'percentiles', kg: 'kg' }}
-            onChange={(v) => set({ rank: 'custom', am: v as MetricKey })} />
-          <Select value={c.dir} dim={c.rank !== 'custom'} options={['desc', 'asc']} labels={{ desc: 'highest first', asc: 'lowest first' }}
-            onChange={(v) => set({ rank: 'custom', dir: v as 'desc' | 'asc' })} />
-          <button className="choice" aria-pressed={c.rank === 'custom'} onClick={() => set({ rank: 'custom' })}>
-            {c.rank === 'custom' ? 'Custom' : 'Use this rule'}
-          </button>
-
-          <span className="presets">
-            <span className="label">Presets</span>
-            {PRESETS.map(([k, label]) => (
-              <button key={k} className="choice" aria-pressed={c.rank === k} onClick={() => set({ rank: k })}>{label}</button>
+        <div className="lb-controls">
+          <div className="seg" role="group" aria-label="Rank by">
+            {tabs.map(([k, label]) => (
+              <button key={k} type="button" aria-pressed={c.rank === k} onClick={() => set({ rank: k })}>{label}</button>
             ))}
-          </span>
-        </div>
-        <div className="kv" style={{ marginTop: 12, gap: 16, flexWrap: 'wrap' }}>
-          <span className="dim">{describe(c)}</span>
+          </div>
           <label className="toggle">
             <input type="checkbox" checked={!c.all} onChange={(e) => set({ all: !e.target.checked })} />
             <span className="track" aria-hidden />
             <span>Hide implausible lines</span>
-            {res.state === 'ok' && !c.all && res.data.res.hidden > 0 && (
-              <span className="meta">· {int(res.data.res.hidden)} hidden</span>
-            )}
+            {res.state === 'ok' && !c.all && res.data.res.hidden > 0 && <span className="meta">{int(res.data.res.hidden)} hidden</span>}
           </label>
         </div>
+
+        {custom && (
+          <div className="lb-rule rise">
+            <span>Rank by</span>
+            <Select value={c.a} options={['squat', 'bench', 'deadlift', 'total']} onChange={(v) => set({ a: v as LiftKey })} />
+            <Select value={c.op} options={['minus', 'plus', 'ratio', 'none']}
+              labels={{ minus: 'minus', plus: 'plus', ratio: 'divided by', none: 'on its own' }}
+              onChange={(v) => set({ op: v as OpKey })} />
+            {c.op !== 'none' && <Select value={c.b} options={['squat', 'bench', 'deadlift', 'total']} onChange={(v) => set({ b: v as LiftKey })} />}
+            <span>in</span>
+            <Select value={c.am} options={c.op === 'ratio' ? ['kg'] : ['pct', 'kg']} labels={{ pct: 'percentiles', kg: 'kg' }}
+              onChange={(v) => set({ am: v as MetricKey })} />
+            <Select value={c.dir} options={['desc', 'asc']} labels={{ desc: 'highest first', asc: 'lowest first' }}
+              onChange={(v) => set({ dir: v as 'desc' | 'asc' })} />
+          </div>
+        )}
 
         {res.state === 'loading' && <Loading shape="board" />}
         {res.state === 'error' && <ErrorState error={res.error} />}
@@ -176,15 +172,19 @@ export function Leaderboards({ inputs, params }: { inputs: Inputs; params: URLSe
   )
 }
 
-function Select({ value, options, labels, onChange, dim }: {
-  value: string; options: string[]; labels?: Record<string, string>; onChange: (v: string) => void; dim?: boolean
+function Select({ value, options, labels, onChange }: {
+  value: string; options: string[]; labels?: Record<string, string>; onChange: (v: string) => void
 }) {
   return (
-    <select className={`select${dim ? ' dimmed' : ''}`} value={value} onChange={(e) => onChange(e.target.value)}>
+    <select className="lb-select" value={value} onChange={(e) => onChange(e.target.value)}>
       {options.map((o) => <option key={o} value={o}>{labels?.[o] ?? o}</option>)}
     </select>
   )
 }
+
+const ARROW = (
+  <svg className="go" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
+)
 
 function Board({ inputs, c, rows, you, lifters, hidden, ms }: {
   inputs: Inputs; c: Composer; rows: LeaderRow[]; you: LeaderRow | undefined; lifters: number; hidden: number; ms: number
@@ -197,50 +197,41 @@ function Board({ inputs, c, rows, you, lifters, hidden, ms }: {
   const compare = (name: string) => navigate(`/h2h?${toQuery(inputs, { vs: name })}`)
   const unit = scoreUnit(c)
   const custompct = c.rank === 'custom' && (c.am === 'pct' || c.bm === 'pct')
+  const pcts = (r: LeaderRow) => `Percentiles ${pctText(r.squatPct)} / ${pctText(r.benchPct)} / ${pctText(r.deadliftPct)}`
+  const score = (r: LeaderRow) => <><CountUp value={r.score} format={(v) => formatScore(c, v)} />{unit && <small> {unit}</small>}</>
 
   return (
     <>
       <h2 className="sr-only">Rankings</h2>
-      <div className="board">
-        <div className="board-head">
-          <span>Rank</span><span>Lifter · lifts from their best total</span><span style={{ textAlign: 'right' }}>Score</span>
-        </div>
+      <div className="lb-head" aria-hidden="true"><span>Rank</span><span>Lifter</span><span>Squat / bench / deadlift</span><span>Score</span></div>
+      <ol className="pick-rows lb-rows">
         {lines.map((r, k) => r === 'you' ? (
-          <div key="you" className="board-row you rise" style={stagger(k)}>
-            <span className="rank">{you!.rank <= rows.length ? `#${you!.rank}` : '—'}</span>
-            <span>
-              <span className="who">You <span className="badge">You would rank #{int(you!.rank)}</span></span>
-              <span className="lifts">Squat {kg(you!.squat)} · bench {kg(you!.bench)} · deadlift {kg(you!.deadlift)} · total {kg(you!.total)}</span>
-            </span>
-            <span className="score accent">
-              {custompct && <span className="sub">squat {pctText(you!.squatPct)} · bench {pctText(you!.benchPct)} · deadlift {pctText(you!.deadliftPct)}</span>}
-              <CountUp value={you!.score} format={(v) => formatScore(c, v)} />{unit && <span className="unit">{unit}</span>}
-            </span>
-          </div>
+          <li key="you" className="rise lb-you" style={stagger(k)}>
+            <button type="button" onClick={() => navigate(`/v?${toQuery(inputs)}`)} aria-label={`You, rank ${you!.rank}. Open your verdict`}>
+              <span className="rk mono">{int(you!.rank)}</span>
+              <span className="who"><b>You</b><span>{custompct ? pcts(you!) : `${kg(you!.total)} kg total, ${kg(you!.bodyweight)} kg bodyweight`}</span></span>
+              <span className="sbd mono">{kg(you!.squat)}<i>/</i>{kg(you!.bench)}<i>/</i>{kg(you!.deadlift)}</span>
+              <span className="tot"><b className="mono">{score(you!)}</b><span>{you!.rank <= rows.length ? 'On the board' : `${int(you!.rank - rows[rows.length - 1].rank)} places below`}</span></span>
+              {ARROW}
+            </button>
+          </li>
         ) : (
-          <button type="button" key={r.name} className="board-row rise" style={stagger(k)}
-            title={`${r.name} · ${r.federation} · ${r.date}`} aria-label={`Compare with ${r.name}, rank ${r.rank}`}
-            onClick={() => compare(r.name)}>
-            <span className="rank">#{r.rank}</span>
-            <span>
-              <span className="who">{abbreviate(r.name)} <span className="compare">Compare →</span></span>
-              <span className="lifts">Squat {kg(r.squat)} · bench {kg(r.bench)} · deadlift {kg(r.deadlift)} · total {kg(r.total)} · bodyweight {kg(r.bodyweight)}</span>
-            </span>
-            <span className="score">
-              {custompct && <span className="sub">squat {pctText(r.squatPct)} · bench {pctText(r.benchPct)} · deadlift {pctText(r.deadliftPct)}</span>}
-              <CountUp value={r.score} format={(v) => formatScore(c, v)} />{unit && <span className="unit">{unit}</span>}
-            </span>
-          </button>
+          <li key={r.name} className="rise" style={stagger(k)}>
+            <button type="button" title={`${r.name}, ${r.federation}, ${r.date}`} aria-label={`Compare with ${r.name}, rank ${r.rank}`} onClick={() => compare(r.name)}>
+              <span className="rk mono">{r.rank}</span>
+              <span className="who"><b>{r.name}</b><span>{custompct ? pcts(r) : `${r.federation}, ${r.date.slice(0, 4)}, ${kg(r.bodyweight)} kg bodyweight`}</span></span>
+              <span className="sbd mono">{kg(r.squat)}<i>/</i>{kg(r.bench)}<i>/</i>{kg(r.deadlift)}</span>
+              <span className="tot"><b className="mono">{score(r)}</b><span>{c.rank === 'top' ? '' : `${kg(r.total)} kg total`}</span></span>
+              {ARROW}
+            </button>
+          </li>
         ))}
-      </div>
-      <div className="kv" style={{ marginTop: 14 }}>
-        <span className="dim">Ranked across {int(lifters)} lifters in this class{ms >= 2 ? ` · ${Math.round(ms)} ms round trip` : ' · cached'}</span>
-        <span className="meta">One line per lifter: their best-total result</span>
-      </div>
-      <p className="note">
+      </ol>
+      <p className="sub lb-foot">
+        Ranked across {int(lifters)} lifters in this class, one line each from their best total{ms >= 2 ? `, ${Math.round(ms)} ms round trip` : ', cached'}.{' '}
         {c.all
-          ? 'Showing every line, including ones where a single lift is under 15% of the total — usually a mis-recorded meet.'
-          : `${int(hidden)} lifter${hidden === 1 ? '' : 's'} hidden because one lift on their best total is under 15% of it — almost always a mis-recorded meet (a 25 kg squat beside a 292.5 kg deadlift). Your own line is never hidden.`}
+          ? 'Showing every line, including ones where a single lift is under 15% of the total, usually a mis-recorded meet.'
+          : `${int(hidden)} lifter${hidden === 1 ? '' : 's'} hidden because one lift on their best total is under 15% of it, almost always a mis-recorded meet. Your own line is never hidden.`}
         {custompct && ' Percentiles are against every result in this class.'}
       </p>
     </>
