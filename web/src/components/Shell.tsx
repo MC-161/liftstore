@@ -24,7 +24,7 @@ export function Mark({ size = 20 }: { size?: number }) {
   return (
     <svg width={(size * 40) / 24} height={size} viewBox="0 0 40 24" aria-hidden="true">
       <rect x="0" y="11" width="40" height="2" rx="1" fill="var(--text-3)" />
-      {MARK_PLATES.map((p) => <rect key={p.x} x={p.x} y={p.y} width="3" height={p.h} rx="1" fill={`var(--${p.lift})`} />)}
+      {MARK_PLATES.map((p) => <rect key={p.x} x={p.x} y={p.y} width="3" height={p.h} rx="1" fill="currentColor" />)}
     </svg>
   )
 }
@@ -110,6 +110,7 @@ export function TopNav({ active, inputs }: { active: Screen; inputs: Inputs | nu
         <div className="nav-actions">
           <ThemeToggle />
           <a className="btn nav-edit" href={inputs ? `/?${toQuery(inputs)}` : '/'} onClick={onLinkClick}>Edit lifts</a>
+          {inputs && <a className="btn ink nav-edit" href={`/share?${toQuery(inputs)}`} onClick={onLinkClick}>Share</a>}
         </div>
       </nav>
       <nav className="bottomnav" aria-label="Screens" style={{ '--at': Math.max(0, tabs.findIndex(([id]) => id === active)) } as React.CSSProperties}>
@@ -127,19 +128,21 @@ export function TopNav({ active, inputs }: { active: Screen; inputs: Inputs | nu
   )
 }
 
-export function HeaderStrip({ inputs }: { inputs: Inputs }) {
+// compact: the phone line only. Verdict shows the lifts in its own rows, so on
+// desktop it skips the full strip.
+export function HeaderStrip({ inputs, compact = false }: { inputs: Inputs; compact?: boolean }) {
   const cls = className(inputs.sex, ipfClassIndex(inputs.sex, inputs.bw))
   const meta = `${cls} kg class · ${EQUIP_LABEL[inputs.eq].toLowerCase()} · ${inputs.sex === 'm' ? 'men' : 'women'}`
   return (
     <>
-      <div className="strip">
+      {!compact && <div className="strip">
         <span className="item">Squat <b>{kg(inputs.s)}</b></span>
         <span className="item">Bench <b>{kg(inputs.b)}</b></span>
         <span className="item">Deadlift <b>{kg(inputs.d)}</b></span>
         <span className="item">Total <b>{kg(total(inputs))} kg</b></span>
         <span className="item">Bodyweight <b>{kg(inputs.bw)} kg</b></span>
         <span className="meta-line">{meta}</span>
-      </div>
+      </div>}
       {/* Phone: the same facts on one line, and the way back to change them. */}
       <div className="strip-compact">
         <span className="nums">
