@@ -36,7 +36,7 @@ export function WeightClass({ inputs, params }: { inputs: Inputs; params: URLSea
   const res = useSubmit(key, () => load(inputs))
   return (
     <>
-      <HeaderStrip inputs={inputs} />
+      <HeaderStrip inputs={inputs} compact />
       <main className="main">
         {res.state === 'loading' && <Loading shape="classes" />}
         {res.state === 'error' && <ErrorState error={res.error} />}
@@ -84,117 +84,117 @@ function Body({ inputs, data, initialLoss }: { inputs: Inputs; data: Awaited<Ret
   const hi = Math.max(6, measured + 1)
   const markerAt = ((measured - lo) / (hi - lo)) * 100
 
+  const moveTo = best && best.c !== own && best.pct !== null && current.pct !== null && best.pct > current.pct ? best : null
+  const cut = moveTo ? inputs.bw - moveTo.targetBw : 0
+
   return (
-    <>
-      <h1 className="large">Where would you rank at each weight class?</h1>
-      <p className="subtitle">
-        Based on {int(data.down.lifters)} lifters who actually moved down a class — not an assumed ratio.
-      </p>
+    <div className="wc">
+      <section className="wc-say">
+        <p className="eyebrow">Weight class, {current.label} kg now, {kg(inputs.bw)} kg bodyweight</p>
+        <h1 className="headline">
+          {moveTo
+            ? <>At {moveTo.label}{'\u00a0'}kg you’d rank <span className="hl">{pctText(moveTo.pct!)}</span></>
+            : <>Stay at {current.label}{'\u00a0'}kg</>}
+        </h1>
+        <p className="lede">
+          {moveTo ? (
+            <>
+              That’s {cut > 0 ? `${kg(cut)} kg of bodyweight to cut` : `${kg(-cut)} kg of bodyweight to gain`}.{' '}
+              {Math.abs(loss) < 0.05
+                ? <>At this rate your total carries over, so your <b>{kg(t)} kg</b> would rank there instead of the {current.pct === null ? '—' : pctText(current.pct)} percentile where you are now.</>
+                : <>At {loss.toFixed(1)} kg of total per kg, your {kg(t)} kg becomes <b>{kg(moveTo.projected)} kg</b>, against the {current.pct === null ? '—' : pctText(current.pct)} percentile where you are now.</>}
+            </>
+          ) : (
+            <>Your {kg(t)} kg ranks {current.pct === null ? '—' : <b>{pctText(current.pct)}</b>} here, and no class one step away ranks you higher at {loss.toFixed(1)} kg of total per kg.</>
+          )}
+        </p>
+      </section>
 
-      <h2 className="sr-only">Your percentile in each class</h2>
-      <div className="sweep">
-        {rows.map((r) => {
-          const h = r.pct === null ? 0 : 40 + (r.pct / 100) * 260
-          const cls = `col${best?.c === r.c ? ' best' : ''}${r.n < THIN || !reachable(r.c) ? ' thin' : ''}${pinned === r.c ? ' pinned' : ''}`
+      <section className="vcard rim wc-chart rise">
+        <div className="ph">
+          <h2>Your percentile in each class</h2>
+          <span className="sub">Tap a class to see how its number is made</span>
+        </div>
+        <div className="sweep">
+          {rows.map((r) => {
+            const h = r.pct === null ? 0 : 16 + (r.pct / 100) * 240
+            const cls = `col${best?.c === r.c ? ' best' : ''}${r.c === own ? ' own' : ''}${r.n < THIN || !reachable(r.c) ? ' thin' : ''}${pinned === r.c ? ' pinned' : ''}`
+            return (
+              <button type="button" key={r.c} className={cls} title={`n = ${int(r.n)}`} aria-pressed={pinned === r.c}
+                onClick={() => setPinned(pinned === r.c ? null : r.c)}>
+                <span className="marker">{best?.c === r.c ? 'Best' : r.c === own ? 'You' : ''}</span>
+                <span className="pct">{r.pct === null ? '—' : <CountUp value={r.pct} format={pctText} />}</span>
+                {/* --h: bar height on desktop; --p: bar width when it lies flat on a phone. */}
+                <span className="stem grow-y" style={{ '--h': `${h}px`, '--p': `${r.pct ?? 0}%`, ...stagger(r.c) } as React.CSSProperties} />
+                <span className="cls">{r.label}</span>
+                <span className="meta mono">{kg(r.projected)}</span>
+              </button>
+            )
+          })}
+        </div>
+        {pinned !== null && (() => {
+          const r = rows[pinned]
+          const diff = inputs.bw - r.targetBw
           return (
-            <button type="button" key={r.c} className={cls} title={`n = ${int(r.n)}`} aria-pressed={pinned === r.c}
-              onClick={() => setPinned(pinned === r.c ? null : r.c)}>
-              <span className="marker accent">{best?.c === r.c ? 'Best' : ''}</span>
-              <span className="pct">{r.pct === null ? '—' : <CountUp value={r.pct} format={pctText} />}</span>
-              {/* --h: bar height on desktop; --p: bar width when it lies flat on a phone. */}
-              <span className="stem grow-y" style={{ '--h': `${h}px`, '--p': `${r.pct ?? 0}%`, ...stagger(r.c) } as React.CSSProperties} />
-              <span className="cls">{r.label}</span>
-              <span className="meta">{kg(r.projected)} kg</span>
-              <span className="marker dim" style={{ marginTop: 6 }}>{r.c === own ? 'Your class' : ''}</span>
-            </button>
+            <div className="well wc-detail rise">
+              <div className="ph"><h2>{r.label} kg{r.c === own ? ', your class' : ''}</h2><b className="mono">{r.pct === null ? '—' : pctText(r.pct)}</b></div>
+              <p className="sub">
+                {r.c === own
+                  ? <>You compete at {kg(inputs.bw)} kg. Your {kg(t)} kg total, ranked by the engine against {int(r.n)} results.</>
+                  : <>Compete at {kg(r.targetBw)} kg ({signed(-diff)} kg bodyweight). At {loss.toFixed(1)} kg of total per kg,
+                    your total becomes {kg(r.projected)} kg, read against {int(r.n)} results in the class.</>}
+                {r.n > 0 && <> Class mean {kg(r.mean)} kg, so you’d sit {signed(r.z, 2)} SD from it.</>}
+              </p>
+            </div>
           )
-        })}
-      </div>
+        })()}
+        <p className="sub wc-foot">Kilograms under each bar are your total there. Faint classes are more than one class away, or have under {int(THIN)} results: the rate is measured on one-class moves, so it doesn’t reach them.</p>
+      </section>
 
-      {pinned !== null && (() => {
-        const r = rows[pinned]
-        const diff = inputs.bw - r.targetBw
-        return (
-          <div className="panel rise" style={{ maxWidth: 820, margin: '0 auto 20px' }}>
-            <div className="kv" style={{ paddingTop: 0 }}>
-              <h2 className="label">{r.label} kg{r.c === own ? ' · your class' : ''}</h2>
-              <span className="v">{r.pct === null ? '—' : pctText(r.pct)}</span>
-            </div>
-            <div className="dim" style={{ lineHeight: 1.6 }}>
-              {r.c === own
-                ? <>You compete at {kg(inputs.bw)} kg. Your {kg(t)} kg total, ranked by the engine against {int(r.n)} results.</>
-                : <>Compete at {kg(r.targetBw)} kg ({signed(-diff)} kg bodyweight). At {loss.toFixed(1)} kg of total per kg,
-                  your total becomes {kg(r.projected)} kg, read against {int(r.n)} results in the class.</>}
-              {r.n > 0 && <> Class mean {kg(r.mean)} kg, so you’d sit {signed(r.z, 2)} SD from it.</>}
-            </div>
-          </div>
-        )
-      })()}
-
-      <p className="note" style={{ textAlign: 'center', marginTop: 0 }}>
-        Faint classes are more than one class away: the rate below is measured on one-class moves, so it doesn’t
-        reach them.
-      </p>
-
-      <div className="losstrack">
-        <div className="head">
-          <label className="label" htmlFor="loss">Total change per kg of bodyweight</label>
-          <span>{loss.toFixed(1)} kg per kg</span>
+      <section className="vcard rim wc-rate rise">
+        <div className="ph">
+          <h2><label htmlFor="loss">What a kilo of bodyweight is worth</label></h2>
+          <span className="wc-val"><b className="mono">{loss.toFixed(1)}</b> kg of total per kg</span>
         </div>
-        <div style={{ position: 'relative' }}>
-          <input id="loss" className="slider" type="range" min={lo} max={hi} step={0.1} value={loss}
+        <div className="wc-slider">
+          <input id="loss" type="range" min={lo} max={hi} step={0.1} value={loss}
+            style={{ '--fill': `${((loss - lo) / (hi - lo)) * 100}%` } as React.CSSProperties}
             onChange={(e) => onLoss(Number(e.target.value))} />
-          <span style={{ position: 'absolute', left: `${markerAt}%`, top: 2, width: 1, height: 18, background: 'var(--text-2)', pointerEvents: 'none' }} />
+          <span className="wc-mark" style={{ left: `${markerAt}%` }} aria-hidden="true"><i />Measured, {measured.toFixed(1)}</span>
         </div>
-        <div className="ends label faint">
-          <span>{lo.toFixed(1)}</span>
-          <span>Measured median, moving down · {measured.toFixed(1)}</span>
-          <span>{hi.toFixed(1)}</span>
-        </div>
-        <div className="note" style={{ textAlign: 'center' }}>
+        <div className="wc-ends sub"><span>{lo.toFixed(1)}</span><span>{hi.toFixed(1)}</span></div>
+        <p className="sub">
           Lighter classes: your total minus {loss.toFixed(1)} kg for each kg cut to the class limit. Heavier: plus, per kg gained.
-          Lifters moving up gained a median {data.up.medianTotalPerBwKg.toFixed(1)} kg per kg, which includes the
-          training between meets.
-        </div>
-      </div>
+          The measured {measured.toFixed(1)} is the median over {int(data.down.transitions)} moves down one class by {int(data.down.lifters)} lifters
+          (median bodyweight change {signed(data.down.medianBwDelta)} kg). Lifters moving up gained a median {data.up.medianTotalPerBwKg.toFixed(1)} kg
+          per kg, which includes the training between meets.
+        </p>
+      </section>
 
-      <table className="pop">
-        <thead>
-          <tr>
-            {['Class', 'Results', 'Mean', 'SD', 'Your total there', 'vs mean (sd)'].map((h) => <th key={h} scope="col">{h}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.c} className={`${r.c === own ? 'current' : ''}${pinned === r.c ? ' pinned' : ''}`}
-              style={r.n < THIN ? { color: 'var(--text-3)' } : undefined}
-              onClick={() => setPinned(pinned === r.c ? null : r.c)}>
-              <td>{r.label} kg {r.c === own && <span className="meta" style={{ marginLeft: 8 }}>your class</span>}</td>
-              <td>{int(r.n)}</td>
-              <td>{r.n ? `${kg(r.mean)} kg` : '—'}</td>
-              <td>{r.n ? `${kg(r.sd)} kg` : '—'}</td>
-              <td>{kg(r.projected)} kg</td>
-              <td>{r.n ? signed(r.z, 2) : '—'}</td>
+      <section className="wc-table">
+        <div className="ph"><h2>Every class</h2><span className="sub">Your total there, against each class’s results</span></div>
+        <table className="pop">
+          <thead>
+            <tr>
+              {['Class', 'Results', 'Mean', 'SD', 'Your total there', 'vs mean (sd)', 'Percentile'].map((x) => <th key={x} scope="col">{x}</th>)}
             </tr>
-          ))}
-        </tbody>
-      </table>
-
-      <div className="summary">
-        <span className="label">Your class</span>
-        <span>{current.label} kg · {kg(current.projected)} kg · {current.pct === null ? '—' : `${pctText(current.pct)} percentile`} · {int(current.n)} results</span>
-        {best && (
-          <>
-            <span className="label">Best</span>
-            <span>{best.label} kg · {kg(best.projected)} kg · {pctText(best.pct!)} percentile · {int(best.n)} results</span>
-          </>
-        )}
-        <span className="label">Based on</span>
-        <span>
-          {int(data.down.transitions)} moves down one class by {int(data.down.lifters)} lifters · median bodyweight change{' '}
-          {signed(data.down.medianBwDelta)} kg · mean total change {signed(data.down.meanTotalDelta)} kg
-        </span>
-      </div>
-    </>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.c} className={`${r.c === own ? 'current' : ''}${pinned === r.c ? ' pinned' : ''}${r.n < THIN || !reachable(r.c) ? ' thin' : ''}`}
+                onClick={() => setPinned(pinned === r.c ? null : r.c)}>
+                <td>{r.label} kg {r.c === own && <span className="you">You</span>}</td>
+                <td className="mono">{int(r.n)}</td>
+                <td className="mono">{r.n ? kg(r.mean) : '—'}</td>
+                <td className="mono">{r.n ? kg(r.sd) : '—'}</td>
+                <td className="mono">{kg(r.projected)}</td>
+                <td className="mono">{r.n ? signed(r.z, 2) : '—'}</td>
+                <td className="mono">{r.pct === null ? '—' : pctText(r.pct)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    </div>
   )
 }
