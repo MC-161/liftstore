@@ -16,6 +16,10 @@ function lanAddress(): string | null {
 
 const PORT = 5173
 const lan = lanAddress()
+// API_ORIGIN points the proxy at another gateway (the deployed one, say)
+// when no local engine is running.
+const api = process.env.API_ORIGIN ?? 'http://localhost:8080'
+const proxy = { '/api': { target: api, changeOrigin: true } }
 
 // /api goes to the Go gateway. Same origin in dev, so no CORS round trip and
 // the page works whatever device opens it.
@@ -29,10 +33,10 @@ export default defineConfig({
     // Listen on the LAN, not just loopback, so the QR code's link opens on a
     // phone. Anyone on the same network can reach the dev server.
     host: true,
-    proxy: { '/api': 'http://localhost:8080' },
+    proxy,
   },
   // `npm run build && npm run preview`: the production bundle, same proxy.
   preview: {
-    proxy: { '/api': 'http://localhost:8080' },
+    proxy,
   },
 })
