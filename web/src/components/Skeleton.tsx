@@ -69,16 +69,20 @@ function Body({ shape }: { shape: SkeletonShape }) {
         </>
       )
     case 'attempts':
+      // The Studio layout: question, then three lift cards of five jump rows.
       return (
-        <>
-          <Title />
-          {[0, 1, 2].map((k) => (
-            <div key={k} style={{ marginTop: 28 }}>
-              <B w="min(320px, 60%)" h={16} />
-              <div className="cards" style={{ marginTop: 12 }}>{[0, 1, 2, 3, 4].map((c) => <B key={c} h={112} r={12} />)}</div>
-            </div>
-          ))}
-        </>
+        <div className="att">
+          <div className="att-say skel-stack"><B w={160} h={12} /><B w="min(560px, 90%)" h={52} style={{ marginTop: 14 }} /><B w="min(520px, 80%)" h={14} style={{ marginTop: 16 }} /></div>
+          <div className="att-grid">
+            {[0, 1, 2].map((k) => (
+              <div key={k} className="vcard rim att-lift">
+                <div className="att-h"><B w={64} h={14} /><B w={110} h={12} /></div>
+                <div className="att-call"><B w={150} h={44} /><B w={200} h={12} style={{ marginTop: 10 }} /></div>
+                <div className="att-opts">{[0, 1, 2, 3, 4].map((c) => <B key={c} h={30} r={8} style={{ marginTop: 10 }} />)}</div>
+              </div>
+            ))}
+          </div>
+        </div>
       )
     case 'versus':
       return (
