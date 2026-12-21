@@ -3,15 +3,15 @@ import { ApiError } from '../api/client'
 import { Cdf } from '../api/cdf'
 import { distribution, leaderboard, lifterByName, percentile } from '../api/endpoints'
 import { DistributionChart } from '../components/DistributionChart'
-import { BodyMap } from '../components/Figure'
+import { BodyFill, type Tone } from '../components/Figure'
 import { ErrorState, HeaderStrip, Loading } from '../components/Shell'
-import { abbreviate, int, kg, LIFT_LABEL, LIFTS, pctText, signed, type Lift } from '../lib/format'
+import { abbreviate, int, kg, LIFT_LABEL, LIFTS, pctText, type Lift } from '../lib/format'
 import { classGroup, className, group, ipfClassIndex, toQuery, total, type Inputs } from '../lib/inputs'
-import { LIFT_COLOR, liftVars, type Lit } from '../lib/lifts'
+import { type Lit } from '../lib/lifts'
 import { CountUp, i as stagger } from '../lib/motion'
 import { dots } from '../lib/dots'
 import { useSubmit } from '../lib/useSubmit'
-import { navigate } from '../router'
+import { navigate, onLinkClick } from '../router'
 
 const WIRE = { squat: 'LIFT_KIND_SQUAT', bench: 'LIFT_KIND_BENCH', deadlift: 'LIFT_KIND_DEADLIFT', total: 'LIFT_KIND_TOTAL' } as const
 const yours = (i: Inputs) => ({ squat: i.s, bench: i.b, deadlift: i.d, total: total(i) })
@@ -64,7 +64,7 @@ export function HeadToHead({ inputs, params }: { inputs: Inputs; params: URLSear
   const vs = params.get('vs')
   return (
     <>
-      <HeaderStrip inputs={inputs} />
+      <HeaderStrip inputs={inputs} compact />
       <main className="main">
         {vs ? <Versus key={`${vs}|${params.get('scope')}`} inputs={inputs} vs={vs} scope={params.get('scope') === 'any' ? 'any' : 'class'} />
           : <Picker inputs={inputs} />}
@@ -79,40 +79,81 @@ const choose = (i: Inputs, name: string | null) =>
 function Picker({ inputs }: { inputs: Inputs }) {
   const res = useSubmit(`pick|${toQuery(inputs)}`, () => loadPicker(inputs))
   const cls = className(inputs.sex, ipfClassIndex(inputs.sex, inputs.bw))
+  const mine = yours(inputs)
+  const ahead = (v: number) => {
+    const d = v - mine.total
+    return d > 0 ? `${kg(d)} kg ahead` : d === 0 ? 'Level with you' : `${kg(-d)} kg behind`
+  }
+  const rival = res.state === 'ok' ? res.data.above[0] : undefined
   return (
-    <>
-      <h1 className="large">Who do you want to measure against?</h1>
-      <p className="subtitle">Pick a lifter. Both of you are measured against the same {cls} kg cohort.</p>
-      {res.state === 'loading' && <Loading shape="versus" />}
-      {res.state === 'error' && <ErrorState error={res.error} />}
-      {res.state === 'ok' && (
-        <>
-          <h2 className="section-title">Top of the {cls} kg class</h2>
-          <div className="picker">
-            {res.data.board.rows.map((r, k) => (
-              <button key={r.name} className="panel pick-card rise" style={stagger(k)} onClick={() => choose(inputs, r.name)}>
-                <span className="n" title={r.name}>{r.name}</span>
-                <span className="dim">{kg(r.total)} kg · {r.federation} · {r.date.slice(0, 4)}</span>
+    <div className="pick">
+      <section className="pick-say">
+        <p className="eyebrow">Head to head, {cls} kg class</p>
+        <h1 className="headline">Who do you want to measure against?</h1>
+        <p className="lede">Pick a lifter. You’re both read against the same {cls} kg results, lift by lift, so you see exactly where the gap is.</p>
+        <div className="pick-you">
+          <div className="ph"><h2>You</h2><a className="btn sm" href={`/?${toQuery(inputs)}`} onClick={onLinkClick}>Edit</a></div>
+          <div className="pick-total"><span>{kg(mine.total)}</span><small>kg total</small></div>
+          <dl className="pick-lifts">
+            {LIFTS.map((l) => <div key={l}><dt>{LIFT_LABEL[l]}</dt><dd className="mono">{kg(mine[l])}</dd></div>)}
+            <div><dt>Bodyweight</dt><dd className="mono">{kg(inputs.bw)}</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <section className="pick-list">
+        {res.state === 'loading' && <Loading shape="versus" />}
+        {res.state === 'error' && <ErrorState error={res.error} />}
+        {res.state === 'ok' && (
+          <>
+            {rival && (
+              <button type="button" className="vcard rim rival rise" onClick={() => choose(inputs, rival.name)}>
+                <span className="rival-k">Closest rival</span>
+                <span className="rival-n">{rival.name}</span>
+                <span className="rival-m">
+                  <span className="mono">{kg(rival.value)} kg</span>
+                  <span>{rival.value === mine.total ? 'Same total as you' : `${kg(rival.value - mine.total)} kg above you`}</span>
+                </span>
+                <span className="rival-go">Compare<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg></span>
               </button>
-            ))}
-          </div>
-          {res.data.above.length > 0 && (
-            <>
-              <h2 className="section-title">Just above your total</h2>
-              <div className="picker">
-                {res.data.above.map((n, k) => (
-                  <button key={n.name} className="panel pick-card rise" style={stagger(k + 6)} onClick={() => choose(inputs, n.name)}>
-                    <span className="n" title={n.name}>{n.name}</span>
-                    <span className="dim">{kg(n.value)} kg</span>
+            )}
+
+            <div className="ph pick-h"><h2>Top of the {cls} kg class</h2><span className="sub">Best totals, all federations</span></div>
+            <ol className="pick-rows">
+              {res.data.board.rows.map((r, k) => (
+                <li key={r.name} className="rise" style={stagger(k)}>
+                  <button type="button" onClick={() => choose(inputs, r.name)}>
+                    <span className="rk mono">{r.rank || k + 1}</span>
+                    <span className="who"><b title={r.name}>{r.name}</b><span>{r.federation}, {r.date.slice(0, 4)}, {kg(r.bodyweight)} kg bodyweight</span></span>
+                    <span className="sbd mono">{kg(r.squat)}<i>/</i>{kg(r.bench)}<i>/</i>{kg(r.deadlift)}</span>
+                    <span className="tot"><b className="mono">{kg(r.total)}</b><span>{ahead(r.total)}</span></span>
+                    <svg className="go" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
                   </button>
-                ))}
-              </div>
-            </>
-          )}
-          <p className="note" style={{ marginTop: 20 }}>Or pick anyone from a Leaderboards row.</p>
-        </>
-      )}
-    </>
+                </li>
+              ))}
+            </ol>
+
+            {res.data.above.length > 1 && (
+              <>
+                <div className="ph pick-h"><h2>Just above your total</h2><span className="sub">The next lifters to catch</span></div>
+                <ol className="pick-rows">
+                  {res.data.above.slice(1).map((n, k) => (
+                    <li key={n.name} className="rise" style={stagger(k + 6)}>
+                      <button type="button" onClick={() => choose(inputs, n.name)}>
+                        <span className="who"><b title={n.name}>{n.name}</b></span>
+                        <span className="tot"><b className="mono">{kg(n.value)}</b><span>{ahead(n.value)}</span></span>
+                        <svg className="go" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
+            <p className="sub pick-foot">Or open <a href={`/lb?${toQuery(inputs)}`} onClick={onLinkClick}>Leaderboards</a> and pick anyone from a row.</p>
+          </>
+        )}
+      </section>
+    </div>
   )
 }
 
@@ -147,12 +188,17 @@ function VersusBody({ inputs, data, scope, vs }: { inputs: Inputs; data: Awaited
   const key = gaps[0]?.l as Lift | undefined
   const youLit: Lit = { squat: youPct.squat, bench: youPct.bench, deadlift: youPct.deadlift }
   const themLit: Lit = {
-    squat: Number.isNaN(themPct.squat) ? 50 : themPct.squat,
-    bench: Number.isNaN(themPct.bench) ? 50 : themPct.bench,
-    deadlift: Number.isNaN(themPct.deadlift) ? 50 : themPct.deadlift,
+    squat: Number.isNaN(themPct.squat) ? 0 : themPct.squat,
+    bench: Number.isNaN(themPct.bench) ? 0 : themPct.bench,
+    deadlift: Number.isNaN(themPct.deadlift) ? 0 : themPct.deadlift,
   }
+  // Both bodies in the same quiet tone; the deciding lift carries the accent.
+  const tones = (l: Lift): Tone => (l === key ? 'acc' : 'tone-3')
+  const toneMap = { squat: tones('squat'), bench: tones('bench'), deadlift: tones('deadlift') }
   const mean = data.dist.summary?.mean ?? 0
   const sd = data.dist.summary?.sd ?? 0
+  const diffTotal = mine.total - their.total
+  const liftMax = Math.max(...LIFTS.map((l) => Math.max(mine[l], their[l])))
 
   const rows: [Lift | 'total', number, number][] = [
     ['squat', mine.squat, their.squat], ['bench', mine.bench, their.bench],
@@ -160,102 +206,114 @@ function VersusBody({ inputs, data, scope, vs }: { inputs: Inputs; data: Awaited
   ]
 
   return (
-    <>
-      <div className="vsstrip rise">
-        <div className="line"><b>You</b><span>Squat <b>{kg(mine.squat)}</b></span><span>Bench <b>{kg(mine.bench)}</b></span>
-          <span>Deadlift <b>{kg(mine.deadlift)}</b></span><span>Total <b>{kg(mine.total)}</b></span><span>Bodyweight {kg(inputs.bw)}</span></div>
-        <div className="line them"><b>{them.name}</b><span>Squat <b>{kg(their.squat)}</b></span>
-          <span>Bench <b>{kg(their.bench)}</b></span><span>Deadlift <b>{kg(their.deadlift)}</b></span><span>Total <b>{kg(their.total)}</b></span>
-          <span className="dim">BW {kg(them.bodyweight)} · {them.meet}, {them.date}</span></div>
-      </div>
-
-      <div className="h2h-head">
-        <div>
-          <h1 className="large">Where the gap actually is.</h1>
-          <p className="subtitle">
-            Both lifters measured against the same {int(data.dist.summary?.n ?? 0)} results in the {cls} kg class.
+    <div className="duel">
+      <section className="duel-head">
+        <div className="duel-say">
+          <p className="eyebrow">Head to head, {cls} kg class</p>
+          <h1 className="headline">
+            {ahead
+              ? <>You out-total {short} by <span className="hl">{kg(diffTotal)} kg</span></>
+              : <>You’re at <span className="hl">{Math.round((mine.total / their.total) * 100)}%</span> of {short}’s total</>}
+          </h1>
+          <p className="lede">
+            {key ? (
+              <>The biggest gap is the {key}: your <b>{pctText(youPct[key])}</b> percentile against their <b>{pctText(themPct[key])}</b>. </>
+            ) : <>No lift-by-lift numbers are recorded for {short}’s best total. </>}
+            Both of you are read against the same {int(data.dist.summary?.n ?? 0)} results in the {cls} kg class.
             {data.fellBack && ` ${short} has no results at ${cls} kg, so this is their best anywhere.`}
             {!data.fellBack && them.weightClass !== cls && ` This total came in the ${them.weightClass} kg class.`}
           </p>
         </div>
-        <div className="h2h-actions">
-          <button className="choice" aria-pressed={scope === 'class'}
-            onClick={() => navigate(`/h2h?${toQuery(inputs, { vs })}`, true)}>Best at {cls} kg</button>
-          <button className="choice" aria-pressed={scope === 'any'}
-            onClick={() => navigate(`/h2h?${toQuery(inputs, { vs, scope: 'any' })}`, true)}>Best anywhere</button>
-          <button className="choice" onClick={() => choose(inputs, null)}>Change opponent</button>
-        </div>
-      </div>
-
-      <div className="h2h">
-        <aside className="side side-you panel rise" style={stagger(1)}>
-          <div><div className="who">You</div><div className="meta">Bodyweight {kg(inputs.bw)} kg</div></div>
-          <div className="panel" style={{ background: 'var(--bg)' }}>
-            <div className="label">Total</div>
-            <div className="stat"><CountUp value={mine.total} format={kg} /><span className="unit">kg</span></div>
-            <div className="meta" style={{ marginTop: 8 }}>DOTS {myDots.toFixed(1)} · {pctText(youPct.total)} percentile</div>
+        <div className="duel-acts">
+          <div className="seg" role="group" aria-label="Which of their totals">
+            <button type="button" aria-pressed={scope === 'class'} onClick={() => navigate(`/h2h?${toQuery(inputs, { vs })}`, true)}>Best at {cls} kg</button>
+            <button type="button" aria-pressed={scope === 'any'} onClick={() => navigate(`/h2h?${toQuery(inputs, { vs, scope: 'any' })}`, true)}>Best anywhere</button>
           </div>
-          <BodyMap percentiles={youLit} height={220} />
-        </aside>
+          <button type="button" className="btn" onClick={() => choose(inputs, null)}>Change opponent</button>
+        </div>
+      </section>
 
-        <section className="versus">
+      <section className="duel-main">
+        <figure className="duel-side">
+          <figcaption><b>You</b><span>{kg(inputs.bw)} kg bodyweight</span></figcaption>
+          <BodyFill percentiles={youLit} tones={toneMap} />
+          <div className="duel-total"><span><CountUp value={mine.total} format={kg} /></span><small>kg</small></div>
+          <p className="sub">{pctText(youPct.total)} percentile, DOTS {myDots.toFixed(1)}</p>
+        </figure>
+
+        <div className="duel-rows">
+          <div className="duel-intro">
+            <h2>Lift by lift</h2>
+            <p className="sub">Bars are kilograms, drawn to the same scale. The striped part is the gap between you.</p>
+          </div>
           {rows.map(([l, a, b], k) => {
-            const color = l === 'total' ? 'var(--accent)' : LIFT_COLOR[l]
-            const sum = a + b
+            // One kg scale for the three lifts so rows compare with each other;
+            // the total gets its own, since it is roughly three times longer.
+            const scale = l === 'total' ? Math.max(a, b) : liftMax
+            const w = (v: number) => `${(v / scale) * 100}%`
+            const pa = l === 'total' ? youPct.total : youPct[l]
+            const pb = l === 'total' ? themPct.total : themPct[l]
+            const has = b > 0 && !Number.isNaN(pb)
             const diff = a - b
+            const verdict = !has ? 'No result recorded' : diff === 0 ? 'Level' : diff > 0 ? `You lead by ${kg(diff)} kg` : `${kg(-diff)} kg behind`
             return (
-              <div key={l} className="panel cmp rise" style={{ ...(l !== 'total' ? liftVars(l) : {}), ...stagger(k + 2) }}>
-                <div className="vals">
-                  <span className="v">{kg(a)}<span className="unit">kg</span></span>
-                  <span className="label" style={{ color }}>{l === 'total' ? 'Total' : LIFT_LABEL[l]}</span>
-                  <span className="v" style={{ color }}>{b > 0 ? kg(b) : '—'}<span className="unit">kg</span></span>
+              <div key={l} className={`duel-row rise${l === key ? ' key' : ''}${l === 'total' ? ' tot' : ''}`} style={stagger(k)}>
+                <div className="duel-top">
+                  <span className="n">{l === 'total' ? 'Total' : LIFT_LABEL[l]}{l === key && <em>Biggest gap</em>}</span>
+                  <span className={`d${has && diff < 0 ? ' neg' : ''}`}>{verdict}</span>
                 </div>
-                <div className="splitbar">
-                  <i className="grow-x" style={{ width: `${sum > 0 ? (a / sum) * 100 : 50}%`, background: 'var(--text)', ...stagger(k) }} />
-                  <i className="grow-x" style={{ width: `${sum > 0 ? (b / sum) * 100 : 50}%`, background: color, ...stagger(k + 1) }} />
+                <div className="duel-bar">
+                  <span className="who">You</span>
+                  <span className="bar">
+                    <i className="you" style={{ width: w(a) }} />
+                    {has && diff < 0 && <b className="gap" style={{ left: w(a), width: w(-diff) }} />}
+                  </span>
+                  <span className="val mono">{kg(a)} kg<small>{pctText(pa)}</small></span>
                 </div>
-                <div className="kv" style={{ padding: 0 }}>
-                  <span className="label faint">{l === 'total' ? `${pctText(youPct.total)} vs ${pctText(themPct.total)}` : `${pctText(youPct[l])} vs ${Number.isNaN(themPct[l]) ? '—' : pctText(themPct[l])}`}</span>
-                  {b > 0 && <span className="label" style={{ color: diff < 0 ? 'var(--danger)' : 'var(--good)' }}>{signed(diff)} kg ({signed((diff / b) * 100)}%)</span>}
+                <div className="duel-bar">
+                  <span className="who" title={them.name}>{short}</span>
+                  <span className="bar">
+                    {b > 0 && <i className="them" style={{ width: w(b) }} />}
+                    {has && diff > 0 && <b className="gap" style={{ left: w(b), width: w(diff) }} />}
+                  </span>
+                  <span className="val mono">{b > 0 ? `${kg(b)} kg` : '—'}<small>{has ? pctText(pb) : ''}</small></span>
                 </div>
               </div>
             )
           })}
-
-          <div className="panel verdictbox rise" style={stagger(7)}>
-            {key ? (ahead ? (
-              <>You out-total {short} by <b className="accent">{kg(mine.total - their.total)} kg</b>. Your biggest edge is the {key}:{' '}
-                <b>{pctText(youPct[key])}</b> percentile against their {pctText(themPct[key])}.</>
-            ) : (
-              <>You’re at <b>{Math.round((mine.total / their.total) * 100)}%</b> of {short}’s total — your {key} is{' '}
-                <b className="accent">{pctText(youPct[key])}</b> percentile and theirs is <b>{pctText(themPct[key])}</b>.
-                That’s the biggest single gap.</>
-            )) : <>No lift-by-lift numbers recorded for {short}’s best total.</>}
-          </div>
-        </section>
-
-        <aside className="side side-them panel rise" style={stagger(2)}>
-          <div><div className="who" title={them.name}>{them.name}</div><div className="meta">Bodyweight {kg(them.bodyweight)} kg · {them.federation}</div></div>
-          <div className="panel" style={{ background: 'var(--bg)' }}>
-            <div className="label">Total</div>
-            <div className="stat"><CountUp value={their.total} format={kg} /><span className="unit">kg</span></div>
-            <div className="meta" style={{ marginTop: 8 }}>DOTS {them.dots > 0 ? them.dots.toFixed(1) : '—'} · {pctText(themPct.total)} percentile</div>
-          </div>
-          <BodyMap percentiles={themLit} height={220} />
-          <div className="note">
-            {int(them.results)} placed results {scope === 'class' && !data.fellBack ? `in the ${cls} kg class` : 'in this category'}; this is their best total.
-          </div>
-        </aside>
-      </div>
-
-      <div className="panel rise" style={{ marginTop: 20, ...stagger(8) }}>
-        <div className="kv" style={{ paddingTop: 0 }}>
-          <h2 className="label">Totals in the {cls} kg class</h2>
-          <span className="meta">{int(data.dist.summary?.n ?? 0)} results · mean {kg(mean)} kg · sd {kg(sd)} kg</span>
+          {key && (
+            <div className="duel-next">
+              <p>
+                {ahead
+                  ? <>Your {key} is your edge. Check which lift is holding your own total back.</>
+                  : <>Start with your {key}: it’s where {short} pulls furthest ahead. See what adding to it does to your standing.</>}
+              </p>
+              <a className="btn ink" href={`/v?${toQuery(inputs)}`} onClick={onLinkClick}>
+                {ahead ? 'Open my verdict' : `Try a bigger ${key}`}
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
+              </a>
+            </div>
+          )}
         </div>
-        <DistributionChart cdf={cdf} marker={mine.total} mean={mean} sd={sd} height={200}
-          extra={[{ value: their.total, color: 'var(--squat)', label: `${short} ${kg(their.total)}` }]} />
-      </div>
-    </>
+
+        <figure className="duel-side">
+          <figcaption><b title={them.name}>{them.name}</b><span>{kg(them.bodyweight)} kg bodyweight, {them.federation}</span></figcaption>
+          <BodyFill percentiles={themLit} tones={toneMap} />
+          <div className="duel-total"><span><CountUp value={their.total} format={kg} /></span><small>kg</small></div>
+          <p className="sub">{pctText(themPct.total)} percentile, DOTS {them.dots > 0 ? them.dots.toFixed(1) : '—'}</p>
+        </figure>
+      </section>
+
+      <section className="vcard rim duel-dist">
+        <div className="ph"><h2>Totals in the {cls} kg class</h2><span className="sub">{int(data.dist.summary?.n ?? 0)} results, mean {kg(mean)} kg, sd {kg(sd)} kg</span></div>
+        <div className="well">
+          <DistributionChart cdf={cdf} marker={mine.total} mean={mean} sd={sd} height={170}
+            extra={[{ value: their.total, color: 'var(--text)', label: `${short} ${kg(their.total)}` }]} />
+        </div>
+        <p className="sub">
+          {them.meet}, {them.date}. {int(them.results)} placed results {scope === 'class' && !data.fellBack ? `in the ${cls} kg class` : 'in this category'}; this is their best total.
+        </p>
+      </section>
+    </div>
   )
 }
