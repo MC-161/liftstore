@@ -100,7 +100,13 @@ function Body({ shape }: { shape: SkeletonShape }) {
         </>
       )
     case 'share':
-      return <div className="sharepage"><B w="min(600px, 100%)" h={315} r={16} /><B w={240} h={38} r={10} /></div>
+      return (
+        <div className="sharepage">
+          <B w="min(380px, 80%)" h={52} /><B w={220} h={40} r={999} />
+          <span className="skel sharecard" style={{ boxShadow: 'none' }} />
+          <B w={240} h={40} r={999} />
+        </div>
+      )
   }
 }
 

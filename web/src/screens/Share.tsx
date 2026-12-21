@@ -1,11 +1,11 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { conditionalPercentile, percentile } from '../api/endpoints'
-import { BodyMapGroup, hexMix } from '../components/Figure'
+import { BodyFillGroup } from '../components/Figure'
 import { QrCode } from '../components/QrCode'
-import { ErrorState, Loading, MARK_PLATES } from '../components/Shell'
+import { ErrorState, HeaderStrip, Loading, MARK_PLATES } from '../components/Shell'
 import { int, kg, LIFT_WIRE, LIFTS, pctNumber, pctSuffix, pctText, type Lift } from '../lib/format'
 import { EQUIP_LABEL, classGroup, group, toQuery, total, type Inputs } from '../lib/inputs'
-import { LIFT_HEX, type Lit } from '../lib/lifts'
+import { type Lit } from '../lib/lifts'
 import { shareTarget } from '../lib/publicUrl'
 import { useSubmit } from '../lib/useSubmit'
 import { navigate } from '../router'
@@ -33,135 +33,201 @@ async function load(i: Inputs) {
   return { lit, pt, weakest, strongest, cond }
 }
 
+// The exported PNG is drawn from the SVG outside the page, where web fonts
+// don't load. Fetch Satoshi and JetBrains Mono once and inline them as data
+// URLs; if that fails the card still exports, in the system font.
+let fontCss: Promise<string> | null = null
+const FONT_SHEETS = [
+  'https://api.fontshare.com/v2/css?f[]=satoshi@500,700&display=swap',
+  'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&display=swap',
+]
+async function inlineFonts(): Promise<string> {
+  const toData = (b: Blob) => new Promise<string>((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.readAsDataURL(b) })
+  const one = async (href: string) => {
+    let css = await (await fetch(href)).text()
+    // Latin only: the card has no other glyphs, and every subset is ~25 kB.
+    css = css.split('}').filter((rule) => !/unicode-range/.test(rule) || /U\+0000-00FF/.test(rule)).join('}')
+    const urls = [...new Set([...css.matchAll(/url\((['"]?)([^)'"]+)\1\)/g)].map((m) => m[2]))]
+    for (const u of urls) {
+      const abs = new URL(u.startsWith('//') ? `https:${u}` : u, href).href
+      css = css.split(u).join(await toData(await (await fetch(abs)).blob()))
+    }
+    return css
+  }
+  return (await Promise.all(FONT_SHEETS.map((s) => one(s).catch(() => '')))).join('\n')
+}
+
+type Look = 'light' | 'dark'
+
 export function Share({ inputs }: { inputs: Inputs }) {
   const key = toQuery(inputs)
   const res = useSubmit(key, () => load(inputs))
   const ref = useRef<HTMLDivElement>(null)
   const target = shareTarget()
+  const [look, setLook] = useState<Look>(() => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'))
+  const [saving, setSaving] = useState(false)
 
   async function savePng() {
     const svg = ref.current?.querySelector('svg')
     if (!svg) return
-    const xml = new XMLSerializer().serializeToString(svg)
-    const img = new Image()
-    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`
-    await img.decode()
-    const c = document.createElement('canvas')
-    c.width = c.height = 1080
-    const ctx = c.getContext('2d')!
-    ctx.drawImage(img, 0, 0, 1080, 1080)
-    const a = document.createElement('a')
-    a.href = c.toDataURL('image/png')
-    a.download = 'weak-link-verdict.png'
-    a.click()
+    setSaving(true)
+    try {
+      fontCss ??= inlineFonts()
+      const clone = svg.cloneNode(true) as SVGSVGElement
+      const style = document.createElementNS('http://www.w3.org/2000/svg', 'style')
+      style.textContent = await fontCss
+      clone.insertBefore(style, clone.firstChild)
+      const xml = new XMLSerializer().serializeToString(clone)
+      const img = new Image()
+      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`
+      await img.decode()
+      const c = document.createElement('canvas')
+      c.width = c.height = 1080
+      c.getContext('2d')!.drawImage(img, 0, 0, 1080, 1080)
+      const a = document.createElement('a')
+      a.href = c.toDataURL('image/png')
+      a.download = 'weak-link-verdict.png'
+      a.click()
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
-    <main className="main">
-      {res.state === 'loading' && <Loading shape="share" />}
-      {res.state === 'error' && <ErrorState error={res.error} />}
-      {res.state === 'ok' && (
-        <div className="sharepage">
-          <div className="sharecard" ref={ref}><Card inputs={inputs} data={res.data} href={target ? `${target.base}/v?${key}` : null} label={target?.label ?? null} /></div>
-          {target && !target.label && (
-            <p className="note" style={{ maxWidth: 560, textAlign: 'center' }}>
-              The QR code opens this verdict on any phone on your Wi-Fi ({target.base}). Set <code>VITE_PUBLIC_URL</code> in{' '}
-              <code>web/.env</code> to point it, and the printed link, at the deployed site.
-            </p>
-          )}
-          <div className="actions">
-            <button className="btn" onClick={() => navigate(`/v?${key}`)}>Back to verdict</button>
-            <button className="btn primary" onClick={savePng}>Save PNG</button>
+    <>
+      <HeaderStrip inputs={inputs} compact />
+      <main className="main">
+        {res.state === 'loading' && <Loading shape="share" />}
+        {res.state === 'error' && <ErrorState error={res.error} />}
+        {res.state === 'ok' && (
+          <div className="sharepage">
+            <div className="share-say">
+              <h1 className="headline">Share your verdict</h1>
+              <p className="lede">A square card for a post or a story. {target ? 'The QR code opens this verdict on any phone.' : ''}</p>
+            </div>
+            <div className="seg" role="group" aria-label="Card colour">
+              <button type="button" aria-pressed={look === 'light'} onClick={() => setLook('light')}>Light card</button>
+              <button type="button" aria-pressed={look === 'dark'} onClick={() => setLook('dark')}>Dark card</button>
+            </div>
+            <div className="sharecard" ref={ref}>
+              <Card inputs={inputs} data={res.data} look={look} href={target ? `${target.base}/v?${key}` : null} label={target?.label ?? null} />
+            </div>
+            <div className="actions">
+              <button className="btn" onClick={() => navigate(`/v?${key}`)}>Back to verdict</button>
+              <button className="btn ink" onClick={savePng} disabled={saving}>{saving ? 'Saving…' : 'Save PNG'}</button>
+            </div>
+            {target && !target.label && (
+              <p className="sub share-note">
+                The QR code opens this verdict on any phone on your Wi-Fi ({target.base}). Set <code>VITE_PUBLIC_URL</code> in{' '}
+                <code>web/.env</code> to point it, and the printed link, at the deployed site.
+              </p>
+            )}
           </div>
-        </div>
-      )}
-    </main>
+        )}
+      </main>
+    </>
   )
 }
 
 // Hard-coded colours, not CSS variables: the PNG export rasterises this SVG
-// outside the page, where var(--x) resolves to nothing.
-const C = { bg: '#0A0A0B', track: '#1C1C21', line: '#26262C', text: '#F5F5F7', dim: '#9A9AA2', faint: '#8A8F99', accent: '#FFB020' }
-const F = 'Inter, system-ui, -apple-system, sans-serif'
+// outside the page, where var(--x) resolves to nothing. Same values as the
+// Studio tokens in index.css.
+const LOOKS = {
+  light: { bg: '#f1eee9', card: '#fbfaf7', line: '#e3ded5', text: '#17140f', dim: '#5f584e', faint: '#736b60', accent: '#c2410c', accentText: '#b23c0b',
+    track: '#e4dfd6', tone1: '#c9c1b4', tone2: '#6f675b', tone3: '#a39a8c', empty: '#d6cec1', sil: '#e5e0d7', off: '#e5e0d7' },
+  dark: { bg: '#14120f', card: '#1c1a16', line: '#2c2924', text: '#f3efe8', dim: '#b3ab9f', faint: '#8c8478', accent: '#f0743a', accentText: '#f58a56',
+    track: '#34302a', tone1: '#575047', tone2: '#c9c0b2', tone3: '#857c6f', empty: '#2e2b26', sil: '#2b2823', off: '#2b2823' },
+} as const
+const F = "Satoshi, 'Satoshi Variable', system-ui, -apple-system, sans-serif"
+const MONO = "'JetBrains Mono', ui-monospace, monospace"
 const NAME: Record<Lift, string> = { squat: 'Squat', bench: 'Bench', deadlift: 'Deadlift' }
 
-function Card({ inputs, data, href, label }: {
-  inputs: Inputs; data: Awaited<ReturnType<typeof load>>; href: string | null; label: string | null
+function Card({ inputs, data, look, href, label }: {
+  inputs: Inputs; data: Awaited<ReturnType<typeof load>>; look: Look; href: string | null; label: string | null
 }) {
   const { lit, pt, weakest, cond } = data
-  // Fixed palette: the PNG export draws this SVG outside the page.
-  const palette = { lift: LIFT_HEX, off: '#262A31', edge: C.bg, mix: hexMix }
+  const C = LOOKS[look]
   const share = cond.n > 0 ? cond.below / cond.n : 0.5
+  const behind = share < 0.45
 
   // First person: it's the lifter's card, posted by the lifter.
-  const [lead, rest] = share < 0.25
-    ? [NAME[weakest], 'is holding me back.']
-    : share < 0.45 ? [NAME[weakest], 'is a little behind.'] : ['Balanced', 'across all three.']
+  const lines = share < 0.25 ? [`My ${weakest}`, 'is holding me back.']
+    : behind ? [`My ${weakest} is`, 'a little behind.'] : ['Balanced across', 'all three lifts.']
 
-  const who = `${pt.weightClass} kg · ${EQUIP_LABEL[inputs.eq].toLowerCase()} · ${inputs.sex === 'm' ? 'men' : 'women'}`
-  const hero = pctNumber(pt.percentile)
+  // Same tones as Verdict: by rank, the weakest in the accent when it's behind.
+  const order = [...LIFTS].sort((a, b) => lit[a] - lit[b])
+  const tone: Record<Lift, string> = { squat: C.tone1, bench: C.tone1, deadlift: C.tone1 }
+  tone[order[1]] = C.tone3
+  tone[order[2]] = C.tone2
+  if (behind) tone[weakest] = C.accent
+
+  const who = `${pt.weightClass} kg class, ${EQUIP_LABEL[inputs.eq].toLowerCase()}, ${inputs.sex === 'm' ? 'men' : 'women'}`
 
   return (
     <svg viewBox="0 0 1080 1080" xmlns="http://www.w3.org/2000/svg" fontFamily={F}>
-
       <rect width="1080" height="1080" fill={C.bg} />
 
       {/* wordmark */}
-      <g transform="translate(72 74) scale(1.3)">
-        <rect x="0" y="11" width="40" height="2" rx="1" fill={C.faint} />
-        {MARK_PLATES.map((p) => <rect key={p.x} x={p.x} y={p.y} width="3" height={p.h} rx="1" fill={LIFT_HEX[p.lift]} />)}
+      <g transform="translate(72 70) scale(1.3)" fill={C.text}>
+        <rect x="0" y="11" width="40" height="2" rx="1" />
+        {MARK_PLATES.map((p) => <rect key={p.x} x={p.x} y={p.y} width="3" height={p.h} rx="1" />)}
       </g>
-      <text x="138" y="99" fill={C.text} fontSize="26" fontWeight="600" letterSpacing="-0.3">Weak Link</text>
+      <text x="138" y="95" fill={C.text} fontSize="27" fontWeight="700" letterSpacing="-0.4">Weak Link</text>
+      <text x="72" y="182" fill={C.dim} fontSize="26" fontWeight="500">{who}</text>
 
       {/* QR, top right */}
       {href && (
         <>
-          <QrCode text={href} x={872} y={52} size={156} />
-          <text x="950" y="238" fill={C.dim} fontSize="19" textAnchor="middle">Scan to see yours</text>
+          <QrCode text={href} x={884} y={52} size={124} />
+          <text x="946" y="206" fill={C.faint} fontSize="18" fontWeight="500" textAnchor="middle">Scan for yours</text>
         </>
       )}
 
-      {/* the body map, lit by the lifter's own numbers */}
-      <g transform="translate(624 216) scale(0.94)">
-        <BodyMapGroup percentiles={lit} palette={palette} />
+      {/* the verdict, first person */}
+      <text fill={C.text} fontSize="78" fontWeight="700" letterSpacing="-3">
+        <tspan x="68" y="300">{lines[0]}</tspan>
+        <tspan x="68" y="386" fill={behind ? C.accentText : C.text}>{lines[1]}</tspan>
+      </text>
+
+      {/* overall */}
+      <text x="72" y="540" fill={C.text} fontSize="132" fontWeight="700" letterSpacing="-6">
+        {pctNumber(pt.percentile)}<tspan fontSize="48" fontWeight="500" dx="6" dy="-62" letterSpacing="0">{pctSuffix(pt.percentile)}</tspan>
+      </text>
+      <text x="76" y="590" fill={C.dim} fontSize="26" fontWeight="500">percentile overall</text>
+      <text x="76" y="626" fill={C.dim} fontSize="26" fontWeight="500">
+        <tspan fill={C.text} fontFamily={MONO} fontSize="24">{kg(total(inputs))} kg</tspan> total
+      </text>
+
+      {/* the body, filled to each lift's percentile */}
+      <g transform="translate(640 226) scale(1.1) translate(-34 -4)">
+        <ellipse cx="100" cy="408" rx="44" ry="6" fill={C.line} />
+        <ellipse cx="300" cy="408" rx="44" ry="6" fill={C.line} />
+        <BodyFillGroup id={`card-${look}`} percentiles={lit}
+          colors={{ lift: tone, sil: C.sil, empty: C.empty, off: C.off, edge: C.bg }} />
       </g>
 
-      {/* the number */}
-      <text x="72" y="420" fill={C.text} fontSize="250" fontWeight="200" letterSpacing="-12">
-        {hero}<tspan fontSize="84" fontWeight="300" fill={C.dim} dx="10" letterSpacing="0">{pctSuffix(pt.percentile)}</tspan>
-      </text>
-      <text x="78" y="472" fill={C.dim} fontSize="28">percentile overall · {who}</text>
-
-      {/* the verdict, one line, first person */}
-      <text x="76" y="572" fill={C.text} fontSize="56" fontWeight="500" letterSpacing="-1.2">
-        <tspan fill={share < 0.45 ? C.accent : C.text}>{lead}</tspan>
-      </text>
-      <text x="76" y="636" fill={C.text} fontSize="56" fontWeight="300" letterSpacing="-1.2">{rest}</text>
-
       {/* the three lifts */}
+      <line x1="72" x2="1008" y1="700" y2="700" stroke={C.line} strokeWidth="2" />
       {LIFTS.map((l, k) => {
-        const y = 730 + k * 92
-        const w = (Math.max(0, Math.min(100, lit[l])) / 100) * 936
-        const weak = l === weakest && share < 0.45
+        const y = 768 + k * 74
+        const w = (Math.max(0, Math.min(100, lit[l])) / 100) * 520
+        const weak = l === weakest && behind
         return (
           <g key={l}>
-            <text x="72" y={y} fill={LIFT_HEX[l]} fontSize="30" fontWeight="600">{NAME[l]}</text>
-            <text x="1008" y={y} fill={weak ? C.accent : C.text} fontSize="30" fontWeight="500" textAnchor="end">
-              {pctText(lit[l])}<tspan fill={C.dim} fontWeight="400">  ·  {kg(value(inputs, l))} kg</tspan>
-            </text>
-            <rect x="72" y={y + 18} width="936" height="10" rx="5" fill={C.track} />
-            <rect x="72" y={y + 18} width={Math.max(10, w)} height="10" rx="5" fill={LIFT_HEX[l]} />
+            <text x="72" y={y} fill={weak ? C.accentText : C.text} fontSize="30" fontWeight="700">{NAME[l]}</text>
+            <text x="250" y={y} fill={C.dim} fontSize="24" fontFamily={MONO}>{kg(value(inputs, l))} kg</text>
+            <rect x="420" y={y - 14} width="520" height="12" rx="6" fill={C.track} />
+            <rect x="420" y={y - 14} width={Math.max(12, w)} height="12" rx="6" fill={tone[l]} />
+            <text x="1008" y={y} fill={weak ? C.accentText : C.text} fontSize="28" fontWeight="700" textAnchor="end">{pctText(lit[l])}</text>
           </g>
         )
       })}
 
       {/* footer */}
       <line x1="72" x2="1008" y1="972" y2="972" stroke={C.line} strokeWidth="2" />
-      <text x="72" y="1022" fill={C.dim} fontSize="24">
-        Total {kg(total(inputs))} kg{label ? <tspan fill={C.text} fontWeight="500">  ·  {label}</tspan> : null}
-      </text>
-      <text x="1008" y="1022" fill={C.faint} fontSize="22" textAnchor="end">
-        measured against {int(pt.n)} results
+      <text x="72" y="1022" fill={C.text} fontSize="24" fontWeight="500">{label ?? 'Weak Link'}</text>
+      <text x="1008" y="1022" fill={C.faint} fontSize="22" fontWeight="500" textAnchor="end">
+        Measured against {int(pt.n)} results
       </text>
     </svg>
   )

@@ -186,3 +186,40 @@ export function BodyFill({ percentiles, tones, focus = null, onHover }: {
     </div>
   )
 }
+
+// The same filling body for the share card, drawn with plain colours and SVG
+// clip paths instead of CSS variables and clip-path: the PNG export rasterises
+// the card outside the page, where neither resolves.
+export type FillColors = { lift: Record<Lift, string>; sil: string; empty: string; off: string; edge: string }
+
+export function BodyFillGroup({ percentiles, colors, id }: { percentiles: Lit; colors: FillColors; id: string }) {
+  const lifts: Lift[] = ['squat', 'bench', 'deadlift']
+  const view = (parts: Part[], side: string) => (
+    <>
+      <g fill={colors.sil} stroke={colors.sil} strokeWidth={7} strokeLinejoin="round">{parts.map((p, k) => <path key={k} d={p.d} />)}</g>
+      <g stroke={colors.edge} strokeWidth={1.4} strokeLinejoin="round">
+        {parts.map((p, k) => <path key={k} d={p.d} fill={p.lift ? colors.empty : colors.off} />)}
+      </g>
+      {lifts.map((l) => {
+        const own = parts.filter((p) => p.lift === l)
+        if (own.length === 0) return null
+        const empty = Math.max(0, Math.min(1, 1 - percentiles[l] / 100))
+        const cid = `${id}-${side}-${l}`
+        return (
+          <g key={l}>
+            <clipPath id={cid} clipPathUnits="objectBoundingBox"><rect x={-0.1} y={empty} width={1.2} height={1.1} /></clipPath>
+            <g clipPath={`url(#${cid})`} fill={colors.lift[l]} stroke={colors.edge} strokeWidth={1.4} strokeLinejoin="round">
+              {own.map((p, k) => <path key={k} d={p.d} />)}
+            </g>
+          </g>
+        )
+      })}
+    </>
+  )
+  return (
+    <g>
+      <g>{view(FRONT, 'f')}</g>
+      <g transform="translate(200 0)">{view(BACK, 'b')}</g>
+    </g>
+  )
+}
