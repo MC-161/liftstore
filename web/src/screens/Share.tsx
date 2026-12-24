@@ -181,7 +181,7 @@ function Card({ inputs, data, look, href, label }: {
   const behind = share < BEHIND
 
   // First person: it's the lifter's card, posted by the lifter.
-  const lines = share < 0.25 ? [`My ${weakest}`, 'is holding me back.']
+  const lines = share < 0.25 ? [`My ${weakest} is`, 'holding me back.']
     : behind ? [`My ${weakest} is`, 'a little behind.'] : ['No weak link', 'in my total.']
 
   // Same tones as Verdict: by rank, the weakest in the accent when it's behind.
@@ -214,7 +214,7 @@ function Card({ inputs, data, look, href, label }: {
       )}
 
       {/* the verdict, first person */}
-      <text fill={C.text} fontSize="78" fontWeight="700" letterSpacing="-3">
+      <text fill={C.text} fontSize={share < 0.25 ? 70 : 78} fontWeight="700" letterSpacing="-3">
         <tspan x="68" y="300">{lines[0]}</tspan>
         <tspan x="68" y="386" fill={behind ? C.accentText : C.text}>{lines[1]}</tspan>
       </text>
