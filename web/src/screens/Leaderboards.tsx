@@ -124,7 +124,7 @@ export function Leaderboards({ inputs, params }: { inputs: Inputs; params: URLSe
       <HeaderStrip inputs={inputs} compact />
       <main className="main board-page">
         <section className="lb-say">
-          <p className="eyebrow">Leaderboards{cls ? `, ${cls} kg class` : ''}, {EQUIP_LABEL[inputs.eq].toLowerCase()}, {inputs.sex === 'm' ? 'men' : 'women'}</p>
+          <p className="eyebrow">Leaderboards{cls ? `, ${cls} kg class` : ''}, {EQUIP_LABEL[inputs.eq].toLowerCase()}, {inputs.sex === 'm' ? 'men' : 'women'}</p>
           <h1 className="headline">
             {you && lifters > 0
               ? <>You’d rank <span className="hl">#{int(you.rank)}</span> of {int(lifters)}</>
@@ -219,9 +219,9 @@ function Board({ inputs, c, rows, you, lifters, hidden, ms }: {
           <li key={r.name} className="rise" style={stagger(k)}>
             <button type="button" title={`${r.name}, ${r.federation}, ${r.date}`} aria-label={`Compare with ${r.name}, rank ${r.rank}`} onClick={() => compare(r.name)}>
               <span className="rk mono">{r.rank}</span>
-              <span className="who"><b>{r.name}</b><span>{custompct ? pcts(r) : `${r.federation}, ${r.date.slice(0, 4)}, ${kg(r.bodyweight)} kg bodyweight`}</span></span>
+              <span className="who"><b>{r.name}</b><span>{custompct ? pcts(r) : `${r.federation}, ${r.date.slice(0, 4)}, ${kg(r.bodyweight)} kg bodyweight`}</span></span>
               <span className="sbd mono">{kg(r.squat)}<i>/</i>{kg(r.bench)}<i>/</i>{kg(r.deadlift)}</span>
-              <span className="tot"><b className="mono">{score(r)}</b><span>{c.rank === 'top' ? '' : `${kg(r.total)} kg total`}</span></span>
+              <span className="tot"><b className="mono">{score(r)}</b><span>{c.rank === 'top' ? '' : `${kg(r.total)} kg total`}</span></span>
               {ARROW}
             </button>
           </li>

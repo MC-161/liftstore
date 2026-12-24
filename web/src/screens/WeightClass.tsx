@@ -90,7 +90,7 @@ function Body({ inputs, data, initialLoss }: { inputs: Inputs; data: Awaited<Ret
   return (
     <div className="wc">
       <section className="wc-say">
-        <p className="eyebrow">Weight class, {current.label} kg now, {kg(inputs.bw)} kg bodyweight</p>
+        <p className="eyebrow">Weight class, {current.label} kg now, {kg(inputs.bw)} kg bodyweight</p>
         <h1 className="headline">
           {moveTo
             ? <>At {moveTo.label}{'\u00a0'}kg you’d rank <span className="hl">{pctText(moveTo.pct!)}</span></>
@@ -102,10 +102,10 @@ function Body({ inputs, data, initialLoss }: { inputs: Inputs; data: Awaited<Ret
               That’s {cut > 0 ? `${kg(cut)} kg of bodyweight to cut` : `${kg(-cut)} kg of bodyweight to gain`}.{' '}
               {Math.abs(loss) < 0.05
                 ? <>At this rate your total carries over, so your <b>{kg(t)} kg</b> would rank there instead of the {current.pct === null ? '—' : pctText(current.pct)} percentile where you are now.</>
-                : <>At {loss.toFixed(1)} kg of total per kg, your {kg(t)} kg becomes <b>{kg(moveTo.projected)} kg</b>, against the {current.pct === null ? '—' : pctText(current.pct)} percentile where you are now.</>}
+                : <>At {loss.toFixed(1)} kg of total per kg, your {kg(t)} kg becomes <b>{kg(moveTo.projected)} kg</b>, against the {current.pct === null ? '—' : pctText(current.pct)} percentile where you are now.</>}
             </>
           ) : (
-            <>Your {kg(t)} kg ranks {current.pct === null ? '—' : <b>{pctText(current.pct)}</b>} here, and no class one step away ranks you higher at {loss.toFixed(1)} kg of total per kg.</>
+            <>Your {kg(t)} kg ranks {current.pct === null ? '—' : <b>{pctText(current.pct)}</b>} here, and no class one step away ranks you higher at {loss.toFixed(1)} kg of total per kg.</>
           )}
         </p>
       </section>
@@ -137,12 +137,12 @@ function Body({ inputs, data, initialLoss }: { inputs: Inputs; data: Awaited<Ret
           const diff = inputs.bw - r.targetBw
           return (
             <div className="well wc-detail rise">
-              <div className="ph"><h2>{r.label} kg{r.c === own ? ', your class' : ''}</h2><b className="mono">{r.pct === null ? '—' : pctText(r.pct)}</b></div>
+              <div className="ph"><h2>{r.label} kg{r.c === own ? ', your class' : ''}</h2><b className="mono">{r.pct === null ? '—' : pctText(r.pct)}</b></div>
               <p className="sub">
                 {r.c === own
-                  ? <>You compete at {kg(inputs.bw)} kg. Your {kg(t)} kg total, ranked by the engine against {int(r.n)} results.</>
-                  : <>Compete at {kg(r.targetBw)} kg ({signed(-diff)} kg bodyweight). At {loss.toFixed(1)} kg of total per kg,
-                    your total becomes {kg(r.projected)} kg, read against {int(r.n)} results in the class.</>}
+                  ? <>You compete at {kg(inputs.bw)} kg. Your {kg(t)} kg total, ranked by the engine against {int(r.n)} results.</>
+                  : <>Compete at {kg(r.targetBw)} kg ({signed(-diff)} kg bodyweight). At {loss.toFixed(1)} kg of total per kg,
+                    your total becomes {kg(r.projected)} kg, read against {int(r.n)} results in the class.</>}
                 {r.n > 0 && <> Class mean {kg(r.mean)} kg, so you’d sit {signed(r.z, 2)} SD from it.</>}
               </p>
             </div>
@@ -164,9 +164,9 @@ function Body({ inputs, data, initialLoss }: { inputs: Inputs; data: Awaited<Ret
         </div>
         <div className="wc-ends sub"><span>{lo.toFixed(1)}</span><span>{hi.toFixed(1)}</span></div>
         <p className="sub">
-          Lighter classes: your total minus {loss.toFixed(1)} kg for each kg cut to the class limit. Heavier: plus, per kg gained.
+          Lighter classes: your total minus {loss.toFixed(1)} kg for each kg cut to the class limit. Heavier: plus, per kg gained.
           The measured {measured.toFixed(1)} is the median over {int(data.down.transitions)} moves down one class by {int(data.down.lifters)} lifters
-          (median bodyweight change {signed(data.down.medianBwDelta)} kg). Lifters moving up gained a median {data.up.medianTotalPerBwKg.toFixed(1)} kg
+          (median bodyweight change {signed(data.down.medianBwDelta)} kg). Lifters moving up gained a median {data.up.medianTotalPerBwKg.toFixed(1)} kg
           per kg, which includes the training between meets.
         </p>
       </section>
@@ -183,7 +183,7 @@ function Body({ inputs, data, initialLoss }: { inputs: Inputs; data: Awaited<Ret
             {rows.map((r) => (
               <tr key={r.c} className={`${r.c === own ? 'current' : ''}${pinned === r.c ? ' pinned' : ''}${r.n < THIN || !reachable(r.c) ? ' thin' : ''}`}
                 onClick={() => setPinned(pinned === r.c ? null : r.c)}>
-                <td>{r.label} kg {r.c === own && <span className="you">You</span>}</td>
+                <td>{r.label} kg {r.c === own && <span className="you">You</span>}</td>
                 <td className="mono">{int(r.n)}</td>
                 <td className="mono">{r.n ? kg(r.mean) : '—'}</td>
                 <td className="mono">{r.n ? kg(r.sd) : '—'}</td>

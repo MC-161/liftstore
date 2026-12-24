@@ -87,11 +87,11 @@ export function validate(i: Partial<Record<Field, number>>): Partial<Record<Fiel
   for (const f of ['s', 'b', 'd'] as const) {
     const v = i[f]
     if (v === undefined || Number.isNaN(v)) errs[f] = 'Required, as a number'
-    else if (!(v > 0) || v > 600) errs[f] = 'Between 0 and 600 kg'
+    else if (!(v > 0) || v > 600) errs[f] = 'Between 0 and 600 kg'
   }
   const bw = i.bw
   if (bw === undefined || Number.isNaN(bw)) errs.bw = 'Required, as a number'
-  else if (bw < 30 || bw > 250) errs.bw = 'Between 30 and 250 kg'
+  else if (bw < 30 || bw > 250) errs.bw = 'Between 30 and 250 kg'
   return errs
 }
 

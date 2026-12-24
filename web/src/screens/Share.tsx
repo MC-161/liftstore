@@ -161,7 +161,7 @@ function Card({ inputs, data, look, href, label }: {
   tone[order[2]] = C.tone2
   if (behind) tone[weakest] = C.accent
 
-  const who = `${pt.weightClass} kg class, ${EQUIP_LABEL[inputs.eq].toLowerCase()}, ${inputs.sex === 'm' ? 'men' : 'women'}`
+  const who = `${pt.weightClass} kg class, ${EQUIP_LABEL[inputs.eq].toLowerCase()}, ${inputs.sex === 'm' ? 'men' : 'women'}`
 
   return (
     <svg viewBox="0 0 1080 1080" xmlns="http://www.w3.org/2000/svg" fontFamily={F}>
@@ -195,7 +195,7 @@ function Card({ inputs, data, look, href, label }: {
       </text>
       <text x="76" y="590" fill={C.dim} fontSize="26" fontWeight="500">percentile overall</text>
       <text x="76" y="626" fill={C.dim} fontSize="26" fontWeight="500">
-        <tspan fill={C.text} fontFamily={MONO} fontSize="24">{kg(total(inputs))} kg</tspan> total
+        <tspan fill={C.text} fontFamily={MONO} fontSize="24">{kg(total(inputs))} kg</tspan> total
       </text>
 
       {/* the body, filled to each lift's percentile */}
@@ -215,7 +215,7 @@ function Card({ inputs, data, look, href, label }: {
         return (
           <g key={l}>
             <text x="72" y={y} fill={weak ? C.accentText : C.text} fontSize="30" fontWeight="700">{NAME[l]}</text>
-            <text x="250" y={y} fill={C.dim} fontSize="24" fontFamily={MONO}>{kg(value(inputs, l))} kg</text>
+            <text x="250" y={y} fill={C.dim} fontSize="24" fontFamily={MONO}>{kg(value(inputs, l))} kg</text>
             <rect x="420" y={y - 14} width="520" height="12" rx="6" fill={C.track} />
             <rect x="420" y={y - 14} width={Math.max(12, w)} height="12" rx="6" fill={tone[l]} />
             <text x="1008" y={y} fill={weak ? C.accentText : C.text} fontSize="28" fontWeight="700" textAnchor="end">{pctText(lit[l])}</text>

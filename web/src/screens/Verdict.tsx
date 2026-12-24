@@ -176,7 +176,7 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
   const todayGap = cond.targetMedian - mine
   const newPct = cdf.total.percentileAt(t + todayGap)
 
-  const eyebrow = `${data.pt.weightClass} kg class, ${EQUIP_LABEL[inputs.eq].toLowerCase()}, ${inputs.sex === 'm' ? 'men' : 'women'}, ${kg(inputs.bw)} kg bodyweight`
+  const eyebrow = `${data.pt.weightClass} kg class, ${EQUIP_LABEL[inputs.eq].toLowerCase()}, ${inputs.sex === 'm' ? 'men' : 'women'}, ${kg(inputs.bw)} kg bodyweight`
   const lead = groupMoved ? `Today your ${weakest} is` : delta[weakest] ? `At ${kg(now)}\u00a0kg your ${weakest} is` : `Your ${weakest} is`
 
   return (
@@ -203,12 +203,12 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
           <div className="pay">
             {moved ? (
               <p>
-                That makes <b>{kg(projected)} kg</b> and {Math.floor(heroPct) === Math.floor(data.pt.percentile) ? 'keeps you at the' : `moves you from the ${pctText(data.pt.percentile)} to the`}{' '}
+                That makes <b>{kg(projected)} kg</b> and {Math.floor(heroPct) === Math.floor(data.pt.percentile) ? 'keeps you at the' : `moves you from the ${pctText(data.pt.percentile)} to the`}{' '}
                 <b>{pctText(heroPct)}</b> percentile. {cap(low)} is {low === weakest ? 'still' : 'now'} your lowest lift, at the {pctText(live[low])}.
               </p>
             ) : todayGap > 0 ? (
               <p>
-                {cap(weakest)} {kg(cond.targetMedian)} kg and your total moves from the <b>{pctText(data.pt.percentile)}</b> to about the{' '}
+                {cap(weakest)} {kg(cond.targetMedian)} kg and your total moves from the <b>{pctText(data.pt.percentile)}</b> to about the{' '}
                 <b>{pctText(newPct)}</b> percentile in your class.
               </p>
             ) : (
@@ -217,7 +217,7 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
             <div className="pay-acts">
               {tryTo !== 0 && (
                 <button className="btn" type="button" onClick={() => put(weakest, tried ? 0 : tryTo)}>
-                  {tried ? 'Undo' : `Try ${kg(mine + tryTo)} kg`}
+                  {tried ? 'Undo' : `Try ${kg(mine + tryTo)} kg`}
                 </button>
               )}
               <button className="btn phone-only" type="button" onClick={() => navigate(`/share?${toQuery(inputs)}`)}>Share</button>
@@ -248,13 +248,13 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
             const fw = (Math.abs(delta[l]) / 40) * 100
             return (
               <div key={l} className={`lift h-${l}${tones[l] === 'acc' ? ' weak' : ''}`} role="group"
-                aria-label={`${LIFT_LABEL[l]} ${kg(value(inputs, l) + delta[l])} kg, ${pctText(live[l])} percentile`}
+                aria-label={`${LIFT_LABEL[l]} ${kg(value(inputs, l) + delta[l])} kg, ${pctText(live[l])} percentile`}
                 onMouseEnter={() => setFocus(l)} onMouseLeave={() => setFocus(null)}>
                 <div className="t">
                   <span className="n">{LIFT_LABEL[l]}</span>
                   <span className="pc"><CountUp value={live[l]}>{(v) => <>{pctNumber(v)}<sup>{pctSuffix(v)}</sup></>}</CountUp></span>
                 </div>
-                <div className="meta"><span className="mono">{kg(value(inputs, l) + delta[l])} kg</span><span>{tier(live[l])}</span></div>
+                <div className="meta"><span className="mono">{kg(value(inputs, l) + delta[l])} kg</span><span>{tier(live[l])}</span></div>
                 <span className="ticks" aria-hidden="true">
                   <u style={{ width: `${Math.max(0, Math.min(100, live[l])).toFixed(1)}%` }} />
                   <i style={{ left: `${Math.max(0, Math.min(100, server[l])).toFixed(1)}%` }} />
@@ -265,11 +265,11 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
                     <u style={{ left: `${fl}%`, width: `${fw}%` }} />
                     <input id={`d-${l}`} type="range" min={-20} max={20} step={2.5} value={delta[l]}
                       onChange={(e) => put(l, Number(e.target.value))}
-                      aria-valuetext={`${kg(value(inputs, l) + delta[l])} kg, ${signed(delta[l])}`} />
+                      aria-valuetext={`${kg(value(inputs, l) + delta[l])} kg, ${signed(delta[l])}`} />
                   </span>
-                  <output htmlFor={`d-${l}`} className="mono">{delta[l] ? signed(delta[l]) : '0.0'} kg</output>
+                  <output htmlFor={`d-${l}`} className="mono">{delta[l] ? signed(delta[l]) : '0.0'} kg</output>
                 </div>
-                <div className="rng" aria-hidden="true"><span>&minus;20</span><span>+20 kg</span></div>
+                <div className="rng" aria-hidden="true"><span>&minus;20</span><span>+20 kg</span></div>
               </div>
             )
           })}
@@ -305,7 +305,7 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
             )}
           </div>
           {classMismatch && (
-            <p className="sub" style={{ color: 'var(--danger)' }}>Server placed you in {data.pt.weightClass} kg; the client computed {clientClass} kg.</p>
+            <p className="sub" style={{ color: 'var(--danger)' }}>Server placed you in {data.pt.weightClass} kg; the client computed {clientClass} kg.</p>
           )}
         </section>
       </div>
@@ -328,14 +328,14 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
               </li>
             ))}
           </ol>
-          {moved && <p className="sub">Based on today’s {kg(t)} kg</p>}
+          {moved && <p className="sub">Based on today’s {kg(t)} kg</p>}
         </section>
         <div className="ctx">
           <section>
             {swapPct !== null ? (
               <>
                 <div className="v"><h2>In {EQUIP_LABEL[data.swapTo].toLowerCase()} you’d be</h2><strong>{pctNumber(swapPct)}<sup>{pctSuffix(swapPct)}</sup></strong></div>
-                <p className="sub">Median change {signed(data.swap.medianDelta)} kg across {int(data.swap.lifters)} lifters who competed in both.{moved && ' Based on today’s total.'}</p>
+                <p className="sub">Median change {signed(data.swap.medianDelta)} kg across {int(data.swap.lifters)} lifters who competed in both.{moved && ' Based on today’s total.'}</p>
               </>
             ) : (
               <p className="sub">No lifters in this class competed in both {EQUIP_LABEL[inputs.eq]} and {EQUIP_LABEL[data.swapTo]}.</p>
@@ -345,7 +345,7 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
             <section>
               <div className="v"><h2>Class mean since {first.year}</h2><strong>{signed(last.mean - first.mean)}<small>kg</small></strong></div>
               <Trend rows={trendRows} />
-              <div className="scale"><span>{first.year}: {kg(first.mean)}</span><span>{last.year}: {kg(last.mean)} kg</span></div>
+              <div className="scale"><span>{first.year}: {kg(first.mean)}</span><span>{last.year}: {kg(last.mean)} kg</span></div>
             </section>
           )}
         </div>
@@ -384,10 +384,10 @@ function GapChart({ cond, mine, delta, frozen, weakest, strongest, cv, share, to
   const b = Math.max(x(you), x(typ))
   const youRight = x(you) > x(typ)
   const group = [
-    cond.allClasses ? 'all weight classes' : `${classLabel} kg`,
+    cond.allClasses ? 'all weight classes' : `${classLabel} kg`,
     EQUIP_LABEL[inputs.eq].toLowerCase(),
     inputs.sex === 'm' ? 'men' : 'women',
-    `${strongest} ${kg(cv - cond.tolUsed)} to ${kg(cv + cond.tolUsed)} kg`,
+    `${strongest} ${kg(cv - cond.tolUsed)} to ${kg(cv + cond.tolUsed)} kg`,
     `${int(cond.n)} results`,
   ].join(', ')
   const lead = frozen ? null : gap > 0 ? <><Roll text={kg(gap)} /> kg short of typical.</> : gap === 0 ? <>Level with typical.</> : <><Roll text={kg(-gap)} /> kg past typical.</>
@@ -395,7 +395,7 @@ function GapChart({ cond, mine, delta, frozen, weakest, strongest, cv, share, to
     <figure className="gap">
       <div className="well">
         <div className="plot">
-          <div className="bars" role="img" aria-label={`${int(cond.n)} ${weakest} results in 5 kg steps from ${kg(bins[0].low)} to ${kg(bins[bins.length - 1].high)} kg`}>
+          <div className="bars" role="img" aria-label={`${int(cond.n)} ${weakest} results in 5 kg steps from ${kg(bins[0].low)} to ${kg(bins[bins.length - 1].high)} kg`}>
             {bins.map((bn) => (
               <i key={bn.low} style={{ left: `${x(bn.low)}%`, width: `${x(bn.high) - x(bn.low)}%`, height: `${(bn.count / peak) * 100}%` }} />
             ))}
@@ -408,28 +408,28 @@ function GapChart({ cond, mine, delta, frozen, weakest, strongest, cv, share, to
           <span className="mk typ" style={{ left: `${x(typ)}%` }} />
           <span className="mk" style={{ left: `${x(you)}%` }} />
           <span className="lb" style={youRight ? { left: `calc(${x(you)}% + 6px)` } : { right: `calc(${100 - x(you)}% + 6px)`, textAlign: 'right' }}>
-            <em>{delta && !frozen ? 'What if' : 'You'}</em><span className="mono">{kg(you)} kg</span>
+            <em>{delta && !frozen ? 'What if' : 'You'}</em><span className="mono">{kg(you)} kg</span>
           </span>
           <span className="lb" style={youRight ? { right: `calc(${100 - x(typ)}% + 6px)`, textAlign: 'right' } : { left: `calc(${x(typ)}% + 6px)` }}>
-            <em>Typical</em><span className="mono">{kg(typ)} kg</span>
+            <em>Typical</em><span className="mono">{kg(typ)} kg</span>
           </span>
           {!frozen && (
             <div className="drag" style={{ left: `calc(${x(mine - 20)}% - 11px)`, width: `calc(${x(mine + 20) - x(mine - 20)}% + 22px)` }}>
               <input type="range" min={-20} max={20} step={2.5} value={delta} onChange={(e) => onDelta(Number(e.target.value))}
-                aria-label={`What if: ${weakest}`} aria-valuetext={`${kg(mine + delta)} kg, ${signed(delta)}`} />
+                aria-label={`What if: ${weakest}`} aria-valuetext={`${kg(mine + delta)} kg, ${signed(delta)}`} />
             </div>
           )}
         </div>
-        <div className="axis mono"><span style={{ left: '0%' }}>{kg(lo)}</span><span style={{ left: '100%' }}>{kg(hi)} kg</span></div>
+        <div className="axis mono"><span style={{ left: '0%' }}>{kg(lo)}</span><span style={{ left: '100%' }}>{kg(hi)} kg</span></div>
       </div>
       <figcaption>
-        {lead ? <b className={`gapline${gap > 0 ? '' : ' even'}`} aria-label={gap > 0 ? `${kg(gap)} kg short of typical.` : gap === 0 ? 'Level with typical.' : `${kg(-gap)} kg past typical.`}>{lead}</b>
-          : <b className="gapline">Typical is for a {kg(cv)} kg {strongest}.</b>}
+        {lead ? <b className={`gapline${gap > 0 ? '' : ' even'}`} aria-label={gap > 0 ? `${kg(gap)} kg short of typical.` : gap === 0 ? 'Level with typical.' : `${kg(-gap)} kg past typical.`}>{lead}</b>
+          : <b className="gapline">Typical is for a {kg(cv)} kg {strongest}.</b>}
         {frozen || !delta
           ? `You are at the ${pctText(todayShare * 100)} percentile. `
           : `You would be around the ${pctText(share * 100)} percentile; today you are at the ${pctText(todayShare * 100)}. `}
         {cap(weakest)} results from {group}.
-        {cond.allClasses && ` Too few ${classLabel} kg results at this ${strongest} to compare fairly, so the group spans every class.`}
+        {cond.allClasses && ` Too few ${classLabel} kg results at this ${strongest} to compare fairly, so the group spans every class.`}
       </figcaption>
     </figure>
   )

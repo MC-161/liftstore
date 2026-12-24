@@ -82,15 +82,15 @@ function Picker({ inputs }: { inputs: Inputs }) {
   const mine = yours(inputs)
   const ahead = (v: number) => {
     const d = v - mine.total
-    return d > 0 ? `${kg(d)} kg ahead` : d === 0 ? 'Level with you' : `${kg(-d)} kg behind`
+    return d > 0 ? `${kg(d)} kg ahead` : d === 0 ? 'Level with you' : `${kg(-d)} kg behind`
   }
   const rival = res.state === 'ok' ? res.data.above[0] : undefined
   return (
     <div className="pick">
       <section className="pick-say">
-        <p className="eyebrow">Head to head, {cls} kg class</p>
+        <p className="eyebrow">Head to head, {cls} kg class</p>
         <h1 className="headline">Who do you want to measure against?</h1>
-        <p className="lede">Pick a lifter. You’re both read against the same {cls} kg results, lift by lift, so you see exactly where the gap is.</p>
+        <p className="lede">Pick a lifter. You’re both read against the same {cls} kg results, lift by lift, so you see exactly where the gap is.</p>
         <div className="pick-you">
           <div className="ph"><h2>You</h2><a className="btn sm" href={`/?${toQuery(inputs)}`} onClick={onLinkClick}>Edit</a></div>
           <div className="pick-total"><span>{kg(mine.total)}</span><small>kg total</small></div>
@@ -111,20 +111,20 @@ function Picker({ inputs }: { inputs: Inputs }) {
                 <span className="rival-k">Closest rival</span>
                 <span className="rival-n">{rival.name}</span>
                 <span className="rival-m">
-                  <span className="mono">{kg(rival.value)} kg</span>
-                  <span>{rival.value === mine.total ? 'Same total as you' : `${kg(rival.value - mine.total)} kg above you`}</span>
+                  <span className="mono">{kg(rival.value)} kg</span>
+                  <span>{rival.value === mine.total ? 'Same total as you' : `${kg(rival.value - mine.total)} kg above you`}</span>
                 </span>
                 <span className="rival-go">Compare<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg></span>
               </button>
             )}
 
-            <div className="ph pick-h"><h2>Top of the {cls} kg class</h2><span className="sub">Best totals, all federations</span></div>
+            <div className="ph pick-h"><h2>Top of the {cls} kg class</h2><span className="sub">Best totals, all federations</span></div>
             <ol className="pick-rows">
               {res.data.board.rows.map((r, k) => (
                 <li key={r.name} className="rise" style={stagger(k)}>
                   <button type="button" onClick={() => choose(inputs, r.name)}>
                     <span className="rk mono">{r.rank || k + 1}</span>
-                    <span className="who"><b title={r.name}>{r.name}</b><span>{r.federation}, {r.date.slice(0, 4)}, {kg(r.bodyweight)} kg bodyweight</span></span>
+                    <span className="who"><b title={r.name}>{r.name}</b><span>{r.federation}, {r.date.slice(0, 4)}, {kg(r.bodyweight)} kg bodyweight</span></span>
                     <span className="sbd mono">{kg(r.squat)}<i>/</i>{kg(r.bench)}<i>/</i>{kg(r.deadlift)}</span>
                     <span className="tot"><b className="mono">{kg(r.total)}</b><span>{ahead(r.total)}</span></span>
                     <svg className="go" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
@@ -209,24 +209,24 @@ function VersusBody({ inputs, data, scope, vs }: { inputs: Inputs; data: Awaited
     <div className="duel">
       <section className="duel-head">
         <div className="duel-say">
-          <p className="eyebrow">Head to head, {cls} kg class</p>
+          <p className="eyebrow">Head to head, {cls} kg class</p>
           <h1 className="headline">
             {ahead
-              ? <>You out-total {short} by <span className="hl">{kg(diffTotal)} kg</span></>
+              ? <>You out-total {short} by <span className="hl">{kg(diffTotal)} kg</span></>
               : <>You’re at <span className="hl">{Math.round((mine.total / their.total) * 100)}%</span> of {short}’s total</>}
           </h1>
           <p className="lede">
             {key ? (
               <>The biggest gap is the {key}: your <b>{pctText(youPct[key])}</b> percentile against their <b>{pctText(themPct[key])}</b>. </>
             ) : <>No lift-by-lift numbers are recorded for {short}’s best total. </>}
-            Both of you are read against the same {int(data.dist.summary?.n ?? 0)} results in the {cls} kg class.
-            {data.fellBack && ` ${short} has no results at ${cls} kg, so this is their best anywhere.`}
-            {!data.fellBack && them.weightClass !== cls && ` This total came in the ${them.weightClass} kg class.`}
+            Both of you are read against the same {int(data.dist.summary?.n ?? 0)} results in the {cls} kg class.
+            {data.fellBack && ` ${short} has no results at ${cls} kg, so this is their best anywhere.`}
+            {!data.fellBack && them.weightClass !== cls && ` This total came in the ${them.weightClass} kg class.`}
           </p>
         </div>
         <div className="duel-acts">
           <div className="seg" role="group" aria-label="Which of their totals">
-            <button type="button" aria-pressed={scope === 'class'} onClick={() => navigate(`/h2h?${toQuery(inputs, { vs })}`, true)}>Best at {cls} kg</button>
+            <button type="button" aria-pressed={scope === 'class'} onClick={() => navigate(`/h2h?${toQuery(inputs, { vs })}`, true)}>Best at {cls} kg</button>
             <button type="button" aria-pressed={scope === 'any'} onClick={() => navigate(`/h2h?${toQuery(inputs, { vs, scope: 'any' })}`, true)}>Best anywhere</button>
           </div>
           <button type="button" className="btn" onClick={() => choose(inputs, null)}>Change opponent</button>
@@ -235,7 +235,7 @@ function VersusBody({ inputs, data, scope, vs }: { inputs: Inputs; data: Awaited
 
       <section className="duel-main">
         <figure className="duel-side">
-          <figcaption><b>You</b><span>{kg(inputs.bw)} kg bodyweight</span></figcaption>
+          <figcaption><b>You</b><span>{kg(inputs.bw)} kg bodyweight</span></figcaption>
           <BodyFill percentiles={youLit} tones={toneMap} />
           <div className="duel-total"><span><CountUp value={mine.total} format={kg} /></span><small>kg</small></div>
           <p className="sub">{pctText(youPct.total)} percentile, DOTS {myDots.toFixed(1)}</p>
@@ -255,7 +255,7 @@ function VersusBody({ inputs, data, scope, vs }: { inputs: Inputs; data: Awaited
             const pb = l === 'total' ? themPct.total : themPct[l]
             const has = b > 0 && !Number.isNaN(pb)
             const diff = a - b
-            const verdict = !has ? 'No result recorded' : diff === 0 ? 'Level' : diff > 0 ? `You lead by ${kg(diff)} kg` : `${kg(-diff)} kg behind`
+            const verdict = !has ? 'No result recorded' : diff === 0 ? 'Level' : diff > 0 ? `You lead by ${kg(diff)} kg` : `${kg(-diff)} kg behind`
             return (
               <div key={l} className={`duel-row rise${l === key ? ' key' : ''}${l === 'total' ? ' tot' : ''}`} style={stagger(k)}>
                 <div className="duel-top">
@@ -268,7 +268,7 @@ function VersusBody({ inputs, data, scope, vs }: { inputs: Inputs; data: Awaited
                     <i className="you" style={{ width: w(a) }} />
                     {has && diff < 0 && <b className="gap" style={{ left: w(a), width: w(-diff) }} />}
                   </span>
-                  <span className="val mono">{kg(a)} kg<small>{pctText(pa)}</small></span>
+                  <span className="val mono">{kg(a)} kg<small>{pctText(pa)}</small></span>
                 </div>
                 <div className="duel-bar">
                   <span className="who" title={them.name}>{short}</span>
@@ -276,7 +276,7 @@ function VersusBody({ inputs, data, scope, vs }: { inputs: Inputs; data: Awaited
                     {b > 0 && <i className="them" style={{ width: w(b) }} />}
                     {has && diff > 0 && <b className="gap" style={{ left: w(b), width: w(diff) }} />}
                   </span>
-                  <span className="val mono">{b > 0 ? `${kg(b)} kg` : '—'}<small>{has ? pctText(pb) : ''}</small></span>
+                  <span className="val mono">{b > 0 ? `${kg(b)} kg` : '—'}<small>{has ? pctText(pb) : ''}</small></span>
                 </div>
               </div>
             )
@@ -297,7 +297,7 @@ function VersusBody({ inputs, data, scope, vs }: { inputs: Inputs; data: Awaited
         </div>
 
         <figure className="duel-side">
-          <figcaption><b title={them.name}>{them.name}</b><span>{kg(them.bodyweight)} kg bodyweight, {them.federation}</span></figcaption>
+          <figcaption><b title={them.name}>{them.name}</b><span>{kg(them.bodyweight)} kg bodyweight, {them.federation}</span></figcaption>
           <BodyFill percentiles={themLit} tones={toneMap} />
           <div className="duel-total"><span><CountUp value={their.total} format={kg} /></span><small>kg</small></div>
           <p className="sub">{pctText(themPct.total)} percentile, DOTS {them.dots > 0 ? them.dots.toFixed(1) : '—'}</p>
@@ -311,7 +311,7 @@ function VersusBody({ inputs, data, scope, vs }: { inputs: Inputs; data: Awaited
             extra={[{ value: their.total, color: 'var(--text)', label: `${short} ${kg(their.total)}` }]} />
         </div>
         <p className="sub">
-          {them.meet}, {them.date}. {int(them.results)} placed results {scope === 'class' && !data.fellBack ? `in the ${cls} kg class` : 'in this category'}; this is their best total.
+          {them.meet}, {them.date}. {int(them.results)} placed results {scope === 'class' && !data.fellBack ? `in the ${cls} kg class` : 'in this category'}; this is their best total.
         </p>
       </section>
     </div>

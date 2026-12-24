@@ -61,14 +61,14 @@ function Body({ inputs, data }: { inputs: Inputs; data: Awaited<ReturnType<typeo
   return (
     <div className="att">
       <section className="att-say">
-        <p className="eyebrow">Third attempts, {cls} kg class</p>
+        <p className="eyebrow">Third attempts, {cls} kg class</p>
         <h1 className="headline">
           {allCalled
             ? <>Call {thirds.slice(0, 2).map(kg).join(', ')} and {kg(thirds[2])}{'\u00a0'}kg</>
             : 'What should you call for your thirds?'}
         </h1>
         <p className="lede">
-          Your lifts are read as second attempts. For each one, the call is the biggest jump that at least 60% of {cls} kg lifters made.
+          Your lifts are read as second attempts. For each one, the call is the biggest jump that at least 60% of {cls} kg lifters made.
           {allCalled && <> Land all three and you total <b>{kg(totalThirds)} kg</b>, {kg(totalThirds - total(inputs))} kg more than now.</>}
         </p>
       </section>
@@ -78,14 +78,14 @@ function Body({ inputs, data }: { inputs: Inputs; data: Awaited<ReturnType<typeo
           <section key={l} className="vcard rim att-lift rise" style={stagger(k)}>
             <div className="att-h">
               <h2>{LIFT_LABEL[l]}</h2>
-              <span className="sub">Second <span className="mono">{kg(second)} kg</span></span>
+              <span className="sub">Second <span className="mono">{kg(second)} kg</span></span>
             </div>
             <div className="att-call">
               {call ? (
                 <>
                   <div className="att-big"><Roll text={kg(second + call.j)} /><small>kg</small></div>
                   <p className="sub">
-                    +{call.j.toFixed(1)} kg, made by {call.rate === null ? 'no one yet' : `${Math.round(call.rate * 100)}% of ${int(call.count)}`}
+                    +{call.j.toFixed(1)} kg, made by {call.rate === null ? 'no one yet' : `${Math.round(call.rate * 100)}% of ${int(call.count)}`}
                     {pick?.j === call.j ? <em className="tag">The pick</em> : <em className="tag own">Your choice</em>}
                   </p>
                 </>
@@ -118,7 +118,7 @@ function Body({ inputs, data }: { inputs: Inputs; data: Awaited<ReturnType<typeo
       </div>
 
       <p className="sub att-note">
-        Based on {int(n)} third attempts in the {cls} kg class ({inputs.sex === 'm' ? 'men' : 'women'}, {EQUIP_LABEL[inputs.eq].toLowerCase()},
+        Based on {int(n)} third attempts in the {cls} kg class ({inputs.sex === 'm' ? 'men' : 'women'}, {EQUIP_LABEL[inputs.eq].toLowerCase()},
         full power) with both the second and third recorded. These are the rates for the jumps lifters chose. A bigger jump tends to be
         chosen on a better day, so a rate is not the odds for a jump you pick.
       </p>

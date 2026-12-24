@@ -19,6 +19,8 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
+      // Numbers are joined to "kg" with a non-breaking space, on purpose, in copy only.
+      'no-irregular-whitespace': ['error', { skipStrings: true, skipTemplates: true, skipJSXText: true }],
       'react-refresh/only-export-components': [
         'warn',
         { allowConstantExport: true },
