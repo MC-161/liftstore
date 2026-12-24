@@ -8,6 +8,7 @@ import {
   percentile,
   valueAtPercentile,
 } from '../api/endpoints'
+import { BuildCard } from '../components/BuildCard'
 import { DistributionChart } from '../components/DistributionChart'
 import { BodyFill, type Tone } from '../components/Figure'
 import { type Lit } from '../lib/lifts'
@@ -15,6 +16,7 @@ import { CountUp, Roll } from '../lib/motion'
 import { ErrorState, HeaderStrip, Loading } from '../components/Shell'
 import { abbreviate, int, kg, LIFT_LABEL, LIFT_WIRE, LIFTS, pctNumber, pctSuffix, pctText, signed, tier, type Lift } from '../lib/format'
 import { EQUIP_LABEL, classGroup, className, equipWire, group, ipfClassIndex, toQuery, total, type Equip, type Inputs } from '../lib/inputs'
+import { BEHIND } from '../lib/verdict'
 import { useSubmit } from '../lib/useSubmit'
 import { navigate } from '../router'
 
@@ -79,18 +81,25 @@ const ZERO: Delta = { squat: 0, bench: 0, deadlift: 0 }
 function frequency(below: number, n: number, verb: string): string {
   if (below === 0) return `less than all ${int(n)} of them`
   if (below === n) return `more than all ${int(n)} of them`
-  const k = Math.round((100 * below) / n)
+  const k = Math.floor((100 * below) / n) // floored like every percentile, so the two agree
   if (k < 1) return `fewer than 1 in 100 of them ${verb} less`
-  if (k > 99) return `more than 99 in 100 of them`
   return `${k} in 100 of them ${verb} less`
 }
 
 // The verdict word, from the share of comparable lifters below you.
 const VERDICTS = ['holding you back', 'a little behind', 'level', 'ahead'] as const
-const verdictWord = (share: number) => (share < 0.25 ? VERDICTS[0] : share < 0.449 ? VERDICTS[1] : share > 0.55 ? VERDICTS[3] : VERDICTS[2])
+const PAST: Record<Lift, string> = { squat: 'squatted', bench: 'benched', deadlift: 'deadlifted' }
+const verdictWord = (share: number) => (share < 0.25 ? VERDICTS[0] : share < BEHIND ? VERDICTS[1] : share > 0.55 ? VERDICTS[3] : VERDICTS[2])
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 const PLURAL: Record<Lift, string> = { squat: 'Squats', bench: 'Bench presses', deadlift: 'Deadlifts' }
 const step = (v: number) => Math.max(-20, Math.min(20, Math.round(v / 2.5) * 2.5))
+
+// "99.9th" is not "better than 99 in 100", and nobody is better than 100 in 100.
+function beats(p: number): string {
+  if (p >= 100) return 'Higher than every result here'
+  if (p >= 99) return `Better than ${int(Math.floor(p * 10))} in 1,000`
+  return p < 1 ? 'Better than under 1 in 100' : `Better than ${Math.floor(p)} in 100`
+}
 
 function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
   const [delta, setDelta] = useState<Delta>(ZERO)
@@ -119,8 +128,7 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
   const projected = t + delta.squat + delta.bench + delta.deadlift
   const heroPct = moved ? cdf.total.percentileAt(projected) : data.pt.percentile
   const mean = data.dt.summary?.mean ?? 0
-  const sd = data.dt.summary?.sd ?? 0
-  const z = sd > 0 ? (projected - mean) / sd : 0
+  const classN = data.dt.summary?.n ?? 0
 
   // The verdict: the weak lift against lifters with the same strong lift.
   // Dragging the weak lift re-reads the same group; moving the strong lift
@@ -133,7 +141,13 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
   const todayShare = cond.n > 0 ? cond.below / cond.n : 0
   const share = !groupMoved && delta[weakest] && !cdf.target.empty ? cdf.target.percentileAt(now) / 100 : todayShare
   const word = verdictWord(share)
-  const behind = !groupMoved && share < 0.449
+  const behind = cond.n > 0 && !groupMoved && share < BEHIND
+  const clear = cond.n > 0 && !moved && !behind // the lowest lift holds up: say so
+  // Nobody to compare with. Either the lift is past anything in the class
+  // (a typo, or an honest first), or the pairing just isn't recorded.
+  const strongBins = { squat: data.ds, bench: data.db, deadlift: data.dd }[strongest].bins
+  const heaviest = strongBins.length ? strongBins[strongBins.length - 1].low : 0
+  const beyond = cond.n === 0 && heaviest > 0 && cv > heaviest
   const gap = cond.targetMedian - now
 
   // Tones by live rank: weakest, middle, strongest; the weak lift carries the
@@ -148,6 +162,15 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
   const target = data.pt.percentile >= 90 ? { p: 99, r: data.at99 } : { p: 90, r: data.at90 }
   const localTarget = cdf.total.valueAt(target.p)
   const disagree = Math.abs(localTarget - target.r.value) > cdf.total.binWidth
+
+  // The class's marks in kilograms: the engine's own at 90 and 99, the local
+  // curve's (to the plate) below that.
+  const near = (p: number) => Math.round(cdf.total.valueAt(p) / 2.5) * 2.5
+  const ladder = cdf.total.empty ? [] : [
+    { p: 50, v: near(50) }, { p: 75, v: near(75) },
+    { p: 90, v: data.at90.n > 0 ? data.at90.value : near(90) }, { p: 99, v: data.at99.n > 0 ? data.at99.value : near(99) },
+  ]
+  const ahead = ladder.find((m) => m.v >= projected)
 
   // Client and server must agree on the class; if not, say so rather than
   // render numbers for a class the user isn't in.
@@ -165,7 +188,7 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
     ...below.slice().reverse().map((n) => ({ name: n.name, value: n.value, you: false })),
   ]
 
-  const trendRows = data.trend.rows.filter((r) => r.n > 0)
+  const trendRows = data.trend.rows.filter((r) => r.n >= 10) // a year of three lifters isn't a mean
   const first = trendRows[0]
   const last = trendRows[trendRows.length - 1]
   const swapPct = data.swap.lifters > 0 ? cdf.swap.percentileAt(t + data.swap.medianDelta) : null
@@ -185,7 +208,11 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
         <div className="say">
           <p className="eyebrow">{eyebrow}</p>
           {cond.n === 0 ? (
-            <h1 className="headline">Nobody in the data {strongest}s {kg(cv)} kg with a recorded {weakest}.</h1>
+            <h1 className="headline">
+              {beyond ? <>No one here has {PAST[strongest]} {kg(cv)}{'\u00a0'}kg</> : <>No one to compare your {weakest} with</>}
+            </h1>
+          ) : clear ? (
+            <h1 className="headline">No weak link</h1>
           ) : (
             <h1 className="headline" aria-label={`${lead} ${word}`}>
               <span aria-hidden="true">{lead} </span>
@@ -194,11 +221,27 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
               </span>
             </h1>
           )}
-          {cond.n > 0 && (
+          {cond.n === 0 && (
             <p className="lede">
-              {moved ? 'Today, lifters' : cond.allClasses ? 'Lifters' : 'Lifters your size'} who {strongest} about <b>{kg(cv)} kg</b> usually {weakest} around{' '}
-              <b>{kg(cond.targetMedian)} kg</b>. You {weakest} <b>{kg(mine)} kg</b>, and {frequency(cond.below, cond.n, weakest)}.
+              {beyond
+                ? <>The heaviest {strongest} in this group is about <b>{kg(heaviest)}{'\u00a0'}kg</b>. If yours is right, you’re the first. If not, check the number, your class or your equipment.</>
+                : <>No recorded lifter pairs a {strongest} near <b>{kg(cv)}{'\u00a0'}kg</b> with a {weakest}. Your percentiles in the class still hold.</>}
             </p>
+          )}
+          {clear && (
+            <p className="lede">
+              Your {weakest} is your lowest lift, and it still holds up. {cond.allClasses ? 'Lifters' : 'Lifters your size'} who {strongest} about{' '}
+              <b>{kg(cv)}{'\u00a0'}kg</b> usually {weakest} around <b>{kg(cond.targetMedian)}{'\u00a0'}kg</b>. You {weakest} <b>{kg(mine)}{'\u00a0'}kg</b>.
+            </p>
+          )}
+          {cond.n > 0 && !clear && (
+            <p className="lede">
+              {moved ? 'Today, lifters' : cond.allClasses ? 'Lifters' : 'Lifters your size'} who {strongest} about <b>{kg(cv)}{'\u00a0'}kg</b> usually {weakest} around{' '}
+              <b>{kg(cond.targetMedian)}{'\u00a0'}kg</b>. You {weakest} <b>{kg(mine)}{'\u00a0'}kg</b>, and {frequency(cond.below, cond.n, weakest)}.
+            </p>
+          )}
+          {classN > 0 && classN < 200 && (
+            <p className="sub thin-note">Only {int(classN)} results in this class, so percentiles move in big steps.</p>
           )}
           <div className="pay">
             {moved ? (
@@ -206,16 +249,24 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
                 That makes <b>{kg(projected)} kg</b> and {Math.floor(heroPct) === Math.floor(data.pt.percentile) ? 'keeps you at the' : `moves you from the ${pctText(data.pt.percentile)} to the`}{' '}
                 <b>{pctText(heroPct)}</b> percentile. {cap(low)} is {low === weakest ? 'still' : 'now'} your lowest lift, at the {pctText(live[low])}.
               </p>
-            ) : todayGap > 0 ? (
+            ) : cond.n === 0 ? (
+              <p>Your total is {kg(t)}{'\u00a0'}kg, the <b>{pctText(data.pt.percentile)}</b> percentile in the class.</p>
+            ) : todayGap > 0 && behind ? (
               <p>
                 {cap(weakest)} {kg(cond.targetMedian)} kg and your total moves from the <b>{pctText(data.pt.percentile)}</b> to about the{' '}
                 <b>{pctText(newPct)}</b> percentile in your class.
               </p>
+            ) : target.r.n > 0 && target.r.value > t ? (
+              <p>
+                What’s next is the total. The {target.p}th percentile starts at <b>{kg(target.r.value)}{'\u00a0'}kg</b>, {kg(target.r.value - t)}{'\u00a0'}kg more than you have now.
+              </p>
             ) : (
-              <p>Your {weakest} is at or past typical for lifters with your {strongest}.</p>
+              <p>{data.pt.percentile >= 100 ? 'No total in this class is higher than yours.' : 'Your total is in the top 1% of the class.'}</p>
             )}
             <div className="pay-acts">
-              {tryTo !== 0 && (
+              {cond.n === 0 && !moved && <button className="btn ink" type="button" onClick={() => navigate(`/?${toQuery(inputs)}`)}>Check my numbers</button>}
+              {clear && <button className="btn" type="button" onClick={() => navigate(`/lb?${toQuery(inputs)}`)}>{data.pt.percentile >= 100 ? 'See the board' : 'See who’s ahead'}</button>}
+              {(tried || (behind && tryTo > 0)) && (
                 <button className="btn" type="button" onClick={() => put(weakest, tried ? 0 : tryTo)}>
                   {tried ? 'Undo' : `Try ${kg(mine + tryTo)} kg`}
                 </button>
@@ -276,7 +327,7 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
         </div>
       </section>
 
-      <div className="vrow">
+      <div className={`vrow${cond.n === 0 ? ' solo' : ''}`}>
         {cond.n > 0 && cond.targetBins.length > 0 && (
           <section className="vcard rim">
             <h2>{PLURAL[weakest]} of lifters like you</h2>
@@ -291,24 +342,33 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
             <div><dt>Overall percentile</dt><dd><Roll text={pctNumber(heroPct)} /><sup>{pctSuffix(heroPct)}</sup></dd></div>
           </dl>
           <p className="sub">
-            {moved ? `Today ${kg(t)} kg, ${pctText(data.pt.percentile)}. Projected ` : `Better than ${Math.floor(heroPct)} in 100. `}
-            {signed(z, 2)} sd {moved ? 'vs' : 'from the'} class mean
+            {moved ? `Today ${kg(t)} kg, ${pctText(data.pt.percentile)}. Now ` : `${beats(heroPct)}. `}
+            {kg(Math.abs(projected - mean))}{'\u00a0'}kg {projected >= mean ? 'above' : 'below'} the class average.
           </p>
           <div className="next">
-            <div><span>For the {target.p}th you need</span><b className="mono">{target.r.n > 0 ? `${kg(target.r.value)} kg` : '—'}</b></div>
-            {target.r.n > 0 && (
-              <p className="sub">
-                {target.r.value > projected ? `${kg(target.r.value - projected)} kg to go. ` : 'You would be past the mark. '}
-                Ties at {kg(target.r.value)} kg show as the {pctText(target.r.actualPercentile)}.
-                {disagree && ` Local estimate ${kg(localTarget)} kg differs by more than a bin.`}
-              </p>
-            )}
+            <ol className="ladder">
+              {ladder.map((m) => (
+                <li key={m.p} className={projected > m.v ? 'past' : m === ahead ? 'next-up' : undefined}>
+                  <span>{m.p}th</span><b className="mono">{kg(m.v)}</b>
+                </li>
+              ))}
+            </ol>
+            <p className="sub">
+              {ahead ? <><b>{kg(ahead.v - projected)} kg</b> to the {ahead.p}th. </> : 'You’re past every mark. '}
+              Kilograms where each percentile starts.
+              {disagree && ` Local estimate ${kg(localTarget)} kg differs by more than a bin.`}
+            </p>
           </div>
           {classMismatch && (
             <p className="sub" style={{ color: 'var(--danger)' }}>Server placed you in {data.pt.weightClass} kg; the client computed {clientClass} kg.</p>
           )}
         </section>
       </div>
+
+      {cond.n > 0 && (
+        <BuildCard id={`build|${toQuery(inputs)}`} inputs={inputs} moved={moved} classLabel={data.pt.weightClass}
+          means={{ squat: data.ds.summary?.mean ?? 0, bench: data.db.summary?.mean ?? 0, deadlift: data.dd.summary?.mean ?? 0 }} />
+      )}
 
       <div className="vlower">
         <section className="cls">
@@ -332,18 +392,18 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
         </section>
         <div className="ctx">
           <section>
-            {swapPct !== null ? (
+            {swapPct !== null && data.swap.lifters >= 30 ? (
               <>
                 <div className="v"><h2>In {EQUIP_LABEL[data.swapTo].toLowerCase()} you’d be</h2><strong>{pctNumber(swapPct)}<sup>{pctSuffix(swapPct)}</sup></strong></div>
                 <p className="sub">Median change {signed(data.swap.medianDelta)} kg across {int(data.swap.lifters)} lifters who competed in both.{moved && ' Based on today’s total.'}</p>
               </>
             ) : (
-              <p className="sub">No lifters in this class competed in both {EQUIP_LABEL[inputs.eq]} and {EQUIP_LABEL[data.swapTo]}.</p>
+              <><h2>In {EQUIP_LABEL[data.swapTo].toLowerCase()}</h2><p className="sub">{data.swap.lifters === 0 ? 'No one' : `Only ${int(data.swap.lifters)} lifter${data.swap.lifters === 1 ? '' : 's'}`} in this class competed in both, too few to say what you’d total.</p></>
             )}
           </section>
           {first && last && first.year !== last.year && (
             <section>
-              <div className="v"><h2>Class mean since {first.year}</h2><strong>{signed(last.mean - first.mean)}<small>kg</small></strong></div>
+              <div className="v"><h2>Class average since {first.year}</h2><strong>{signed(last.mean - first.mean)}<small>kg</small></strong></div>
               <Trend rows={trendRows} />
               <div className="scale"><span>{first.year}: {kg(first.mean)}</span><span>{last.year}: {kg(last.mean)} kg</span></div>
             </section>
@@ -392,7 +452,7 @@ function GapChart({ cond, mine, delta, frozen, weakest, strongest, cv, share, to
   ].join(', ')
   const lead = frozen ? null : gap > 0 ? <><Roll text={kg(gap)} /> kg short of typical.</> : gap === 0 ? <>Level with typical.</> : <><Roll text={kg(-gap)} /> kg past typical.</>
   return (
-    <figure className="gap">
+    <figure className={`gap${gap > 0 || frozen ? '' : ' past'}`}>
       <div className="well">
         <div className="plot">
           <div className="bars" role="img" aria-label={`${int(cond.n)} ${weakest} results in 5 kg steps from ${kg(bins[0].low)} to ${kg(bins[bins.length - 1].high)} kg`}>
@@ -430,6 +490,7 @@ function GapChart({ cond, mine, delta, frozen, weakest, strongest, cv, share, to
           : `You would be around the ${pctText(share * 100)} percentile; today you are at the ${pctText(todayShare * 100)}. `}
         {cap(weakest)} results from {group}.
         {cond.allClasses && ` Too few ${classLabel} kg results at this ${strongest} to compare fairly, so the group spans every class.`}
+        {cond.n < 30 && ' That’s a small group, so read it loosely.'}
       </figcaption>
     </figure>
   )

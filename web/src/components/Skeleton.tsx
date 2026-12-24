@@ -53,6 +53,10 @@ function Body({ shape }: { shape: SkeletonShape }) {
             <div className="vcard"><B w={200} h={15} /><div className="well" style={{ height: 250, marginTop: 14 }} /></div>
             <div className="vcard"><B w={110} h={15} /><B w="80%" h={64} style={{ marginTop: 22 }} /><B h={13} style={{ marginTop: 14 }} /><B h={13} style={{ marginTop: 26 }} /></div>
           </div>
+          <div className="vcard build">
+            <div><B w={150} h={15} /><B w="85%" h={30} style={{ marginTop: 16 }} /><B w="60%" h={30} style={{ marginTop: 8 }} /></div>
+            <div>{[0, 1, 2, 3, 4].map((k) => <B key={k} h={12} style={{ margin: '20px 0 40px' }} />)}</div>
+          </div>
         </div>
       )
     case 'classes':
