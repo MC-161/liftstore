@@ -18,6 +18,8 @@ const THIN = 500
 // total in the 53 kg class at the 100th percentile.
 const REACH = 1
 
+const num = (v: number) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(1)
+
 async function load(i: Inputs) {
   const g = group(i)
   const t = total(i)
@@ -66,8 +68,7 @@ function Body({ inputs, data, initialLoss }: { inputs: Inputs; data: Awaited<Ret
     // Own class: the server's exact percentile. Elsewhere: the class's CDF at
     // the projected total, so the slider stays local.
     const pct = s.n === 0 ? null : c === own && r.hasPercentile ? r.percentile : cdfs[c].percentileAt(projected)
-    const z = s.sd > 0 ? (projected - s.mean) / s.sd : 0
-    return { c, label: className(inputs.sex, c), n: s.n, mean: s.mean, sd: s.sd, targetBw, projected, pct, z }
+    return { c, label: className(inputs.sex, c), n: s.n, mean: s.mean, targetBw, projected, pct, diff: projected - s.mean }
   })
 
   const reachable = (c: number) => Math.abs(c - own) <= REACH
@@ -86,6 +87,10 @@ function Body({ inputs, data, initialLoss }: { inputs: Inputs; data: Awaited<Ret
 
   const moveTo = best && best.c !== own && best.pct !== null && current.pct !== null && best.pct > current.pct ? best : null
   const cut = moveTo ? inputs.bw - moveTo.targetBw : 0
+  // The rate is measured on the moves people made. A cut well past theirs is a
+  // different thing to ask of it, and of the lifter.
+  const usual = Math.abs(data.down.medianBwDelta)
+  const bigCut = cut > 0 && usual > 0 && cut > usual * 1.3
 
   return (
     <div className="wc">
@@ -99,9 +104,9 @@ function Body({ inputs, data, initialLoss }: { inputs: Inputs; data: Awaited<Ret
         <p className="lede">
           {moveTo ? (
             <>
-              That’s {cut > 0 ? `${kg(cut)} kg of bodyweight to cut` : `${kg(-cut)} kg of bodyweight to gain`}.{' '}
+              That’s {cut > 0 ? `${kg(cut)} kg of bodyweight to cut` : `${kg(-cut)} kg of bodyweight to gain`}{bigCut && <>, and lifters who moved down a class usually dropped about {kg(usual)} kg</>}.{' '}
               {Math.abs(loss) < 0.05
-                ? <>At this rate your total carries over, so your <b>{kg(t)} kg</b> would rank there instead of the {current.pct === null ? '—' : pctText(current.pct)} percentile where you are now.</>
+                ? <>Lifters who made that move typically kept their total, so the same <b>{kg(t)} kg</b> that ranks {current.pct === null ? '—' : pctText(current.pct)} here would rank higher there.</>
                 : <>At {loss.toFixed(1)} kg of total per kg, your {kg(t)} kg becomes <b>{kg(moveTo.projected)} kg</b>, against the {current.pct === null ? '—' : pctText(current.pct)} percentile where you are now.</>}
             </>
           ) : (
@@ -143,18 +148,18 @@ function Body({ inputs, data, initialLoss }: { inputs: Inputs; data: Awaited<Ret
                   ? <>You compete at {kg(inputs.bw)} kg. Your {kg(t)} kg total, ranked by the engine against {int(r.n)} results.</>
                   : <>Compete at {kg(r.targetBw)} kg ({signed(-diff)} kg bodyweight). At {loss.toFixed(1)} kg of total per kg,
                     your total becomes {kg(r.projected)} kg, read against {int(r.n)} results in the class.</>}
-                {r.n > 0 && <> Class mean {kg(r.mean)} kg, so you’d sit {signed(r.z, 2)} SD from it.</>}
+                {r.n > 0 && <> The class averages {kg(r.mean)} kg, {kg(Math.abs(r.diff))} kg {r.diff >= 0 ? 'less' : 'more'} than that.</>}
               </p>
             </div>
           )
         })()}
-        <p className="sub wc-foot">Kilograms under each bar are your total there. Faint classes are more than one class away, or have under {int(THIN)} results: the rate is measured on one-class moves, so it doesn’t reach them.</p>
+        <p className="sub wc-foot">Kilograms under each bar are your total there. Faint classes are more than one move away or have under {int(THIN)} results, so treat them as a sketch.</p>
       </section>
 
       <section className="vcard rim wc-rate rise">
         <div className="ph">
           <h2><label htmlFor="loss">What a kilo of bodyweight is worth</label></h2>
-          <span className="wc-val"><b className="mono">{loss.toFixed(1)}</b> kg of total per kg</span>
+          <span className="wc-val"><b className="mono">{num(loss)}</b> kg of total per kg</span>
         </div>
         <div className="wc-slider">
           <input id="loss" type="range" min={lo} max={hi} step={0.1} value={loss}
@@ -162,7 +167,7 @@ function Body({ inputs, data, initialLoss }: { inputs: Inputs; data: Awaited<Ret
             onChange={(e) => onLoss(Number(e.target.value))} />
           <span className="wc-mark" style={{ left: `${markerAt}%` }} aria-hidden="true"><i />Measured, {measured.toFixed(1)}</span>
         </div>
-        <div className="wc-ends sub"><span>{lo.toFixed(1)}</span><span>{hi.toFixed(1)}</span></div>
+        <div className="wc-ends sub"><span>{num(lo)}</span><span>{num(hi)}</span></div>
         <p className="sub">
           Lighter classes: your total minus {loss.toFixed(1)} kg for each kg cut to the class limit. Heavier: plus, per kg gained.
           The measured {measured.toFixed(1)} is the median over {int(data.down.transitions)} moves down one class by {int(data.down.lifters)} lifters
@@ -176,7 +181,7 @@ function Body({ inputs, data, initialLoss }: { inputs: Inputs; data: Awaited<Ret
         <table className="pop">
           <thead>
             <tr>
-              {['Class', 'Results', 'Mean', 'SD', 'Your total there', 'vs mean (sd)', 'Percentile'].map((x) => <th key={x} scope="col">{x}</th>)}
+              {['Class', 'Results', 'Average', 'Your total there', 'vs average', 'Percentile'].map((x) => <th key={x} scope="col">{x}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -186,9 +191,8 @@ function Body({ inputs, data, initialLoss }: { inputs: Inputs; data: Awaited<Ret
                 <td>{r.label} kg {r.c === own && <span className="you">You</span>}</td>
                 <td className="mono">{int(r.n)}</td>
                 <td className="mono">{r.n ? kg(r.mean) : '—'}</td>
-                <td className="mono">{r.n ? kg(r.sd) : '—'}</td>
                 <td className="mono">{kg(r.projected)}</td>
-                <td className="mono">{r.n ? signed(r.z, 2) : '—'}</td>
+                <td className="mono">{r.n ? signed(r.diff) : '—'}</td>
                 <td className="mono">{r.pct === null ? '—' : pctText(r.pct)}</td>
               </tr>
             ))}
