@@ -163,10 +163,10 @@ export function Share({ inputs }: { inputs: Inputs }) {
 // outside the page, where var(--x) resolves to nothing. Same values as the
 // Studio tokens in index.css.
 const LOOKS = {
-  light: { bg: '#f1eee9', card: '#fbfaf7', line: '#e3ded5', text: '#17140f', dim: '#5f584e', faint: '#736b60', accent: '#c2410c', accentText: '#b23c0b',
-    track: '#e4dfd6', tone1: '#c9c1b4', tone2: '#6f675b', tone3: '#a39a8c', empty: '#d6cec1', sil: '#e5e0d7', off: '#e5e0d7' },
-  dark: { bg: '#14120f', card: '#1c1a16', line: '#2c2924', text: '#f3efe8', dim: '#b3ab9f', faint: '#8c8478', accent: '#f0743a', accentText: '#f58a56',
-    track: '#34302a', tone1: '#575047', tone2: '#c9c0b2', tone3: '#857c6f', empty: '#2e2b26', sil: '#2b2823', off: '#2b2823' },
+  light: { bg: '#f2efec', card: '#fcfbfa', line: '#e0dbd6', text: '#191514', dim: '#5b534e', faint: '#6e6560', accent: '#b3202f', accentText: '#a01b2b',
+    track: '#e1dcd7', tone1: '#c9c2bc', tone2: '#5f5651', tone3: '#a0968f', empty: '#d3ccc6', sil: '#e3deda', off: '#e3deda' },
+  dark: { bg: '#141110', card: '#1c1918', line: '#2d2927', text: '#f4f0ee', dim: '#b4aca7', faint: '#90877f', accent: '#cf3542', accentText: '#f56d72',
+    track: '#332e2c', tone1: '#534c48', tone2: '#cbc3be', tone3: '#877e78', empty: '#3a3532', sil: '#2a2624', off: '#2a2624' },
 } as const
 const F = "Satoshi, 'Satoshi Variable', system-ui, -apple-system, sans-serif"
 const MONO = "'JetBrains Mono', ui-monospace, monospace"

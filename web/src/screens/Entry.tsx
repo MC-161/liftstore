@@ -5,12 +5,10 @@ import { int } from '../lib/format'
 import { EQUIP_LABEL, loadLast, saveLast, toQuery, validate, type Equip, type Field, type Inputs, type Sex } from '../lib/inputs'
 import { navigate, onLinkClick } from '../router'
 import { EXAMPLE, Mark, ThemeToggle } from '../components/Shell'
-import { liftVars } from '../lib/lifts'
 import { LiftField } from '../components/LiftField'
 import { kg } from '../lib/format'
 
 const FIELDS: [Field, string][] = [['s', 'Squat'], ['b', 'Bench'], ['d', 'Deadlift'], ['bw', 'Bodyweight']]
-const FIELD_LIFT = { s: 'squat', b: 'bench', d: 'deadlift' } as const
 
 export function Entry({ initial }: { initial: Inputs | null }) {
   const last = initial ?? loadLast()
@@ -60,9 +58,8 @@ export function Entry({ initial }: { initial: Inputs | null }) {
         <div className="entry-card">
           <div className="fields">
             {FIELDS.map(([f, label]) => (
-              <div key={f} className={`field${errs[f] ? ' invalid' : ''}`}
-                style={f === 'bw' ? undefined : liftVars(FIELD_LIFT[f])}>
-                <label htmlFor={f}>{f !== 'bw' && <span className="sw" aria-hidden="true" />}{label}</label>
+              <div key={f} className={`field${errs[f] ? ' invalid' : ''}`}>
+                <label htmlFor={f}>{label}</label>
                 <div className="box">
                   <input id={f} inputMode="decimal" autoComplete="off" value={text[f]}
                     aria-invalid={!!errs[f]} aria-describedby={`${f}-err`}

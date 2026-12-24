@@ -2,11 +2,11 @@ import { useEffect, useRef } from 'react'
 
 // Entry-page background: a dotted ground plane seen in perspective, with
 // three bell-curve hills rising out of it, one per lift, drifting slowly.
-// Dots on a hill take that lift's colour; the plane fades into a horizon.
+// Two hills are steel, one takes the accent: the weak link. The plane fades into a horizon.
 // The hills grow from flat on load, and the pointer lifts the dots under it.
 // Colours come from the theme tokens and are re-read when the theme flips.
 // Reduced motion gets one still frame with no pointer response.
-const LIFTS = ['--squat', '--bench', '--deadlift'] as const
+const LIFTS = ['--squat', '--bench', '--accent-fill'] as const
 type RGB = [number, number, number]
 
 function rgb(hex: string): RGB {
