@@ -1,8 +1,9 @@
-import { attempts } from '../api/endpoints'
+import { Cdf } from '../api/cdf'
+import { attempts, distribution } from '../api/endpoints'
 import { ErrorState, HeaderStrip, Loading } from '../components/Shell'
-import { int, kg, LIFT_LABEL, LIFT_WIRE, LIFTS, type Lift } from '../lib/format'
+import { int, kg, LIFT_LABEL, LIFT_WIRE, LIFTS, pctNumber, pctSuffix, pctText, type Lift } from '../lib/format'
 import { EQUIP_LABEL, classGroup, className, ipfClassIndex, toQuery, total, type Inputs } from '../lib/inputs'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useSubmit } from '../lib/useSubmit'
 import { Roll, i as stagger } from '../lib/motion'
 
@@ -14,8 +15,11 @@ const value = (i: Inputs, l: Lift) => (l === 'squat' ? i.s : l === 'bench' ? i.b
 
 async function load(i: Inputs) {
   const cg = classGroup(i)
-  const [squat, bench, deadlift] = await Promise.all(LIFTS.map((l) => attempts(cg, LIFT_WIRE[l])))
-  return { squat, bench, deadlift }
+  const [[squat, bench, deadlift], totals] = await Promise.all([
+    Promise.all(LIFTS.map((l) => attempts(cg, LIFT_WIRE[l]))),
+    distribution(cg, 'LIFT_KIND_TOTAL'),
+  ])
+  return { squat, bench, deadlift, totals }
 }
 
 export function Attempts({ inputs }: { inputs: Inputs }) {
@@ -33,6 +37,8 @@ export function Attempts({ inputs }: { inputs: Inputs }) {
   )
 }
 
+const list = (l: Lift[]) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} or ${l[l.length - 1]}`)
+
 type Option = { j: number; count: number; rate: number | null }
 
 function Body({ inputs, data }: { inputs: Inputs; data: Awaited<ReturnType<typeof load>> }) {
@@ -49,32 +55,51 @@ function Body({ inputs, data }: { inputs: Inputs; data: Awaited<ReturnType<typeo
       const b = r.jumpBins.find((x) => Math.abs(x.low - j) < 1e-3)
       return { j, count: b?.count ?? 0, rate: b && b.count > 0 ? b.successes / b.count : null }
     })
-    const pick = [...opts].reverse().find((c) => c.rate !== null && c.count >= MIN_COUNT && c.rate >= THRESHOLD)
+    // The biggest jump most lifters make. Benches rarely clear the line at any
+    // jump, so then it's simply the one made most often. No answer only when
+    // no jump has enough lifters behind it.
+    const known = opts.filter((c) => c.rate !== null && c.count >= MIN_COUNT)
+    const clears = [...known].reverse().find((c) => c.rate! >= THRESHOLD)
+    const pick = clears ?? known.reduce<Option | undefined>((a, c) => (!a || c.rate! > a.rate! ? c : a), undefined)
     const j = chosen[l] ?? pick?.j
     const call = opts.find((c) => c.j === j)
-    return { l, r, opts, pick, call, second: value(inputs, l) }
+    return { l, r, opts, pick, clears: !!clears, call, second: value(inputs, l) }
   })
   const allCalled = lifts.every((x) => x.call)
   const thirds = lifts.map((x) => (x.call ? x.second + x.call.j : x.second))
   const totalThirds = thirds.reduce((s, v) => s + v, 0)
+  const cdf = useMemo(() => new Cdf(data.totals.bins), [data])
+  const now = cdf.percentileAt(total(inputs))
+  const then = cdf.percentileAt(totalThirds)
+  const short = lifts.filter((x) => x.pick && !x.clears).map((x) => x.l)
 
   return (
     <div className="att">
-      <section className="att-say">
+      <section className="att-top">
+        <div className="att-say">
         <p className="eyebrow">Third attempts, {cls} kg class</p>
         <h1 className="headline">
           {allCalled
             ? <>Call {thirds.slice(0, 2).map(kg).join(', ')} and {kg(thirds[2])}{'\u00a0'}kg</>
-            : 'What should you call for your thirds?'}
+            : lifts.some((x) => x.pick) ? 'What should you call for your thirds?' : `Too few ${cls}\u00a0kg thirds to call it`}
         </h1>
         <p className="lede">
           Your lifts are read as second attempts. For each one, the call is the biggest jump that at least 60% of {cls} kg lifters made.
-          {allCalled && <> Land all three and you total <b>{kg(totalThirds)} kg</b>, {kg(totalThirds - total(inputs))} kg more than now.</>}
+          {short.length > 0 && <> No {list(short)} jump gets there, so {short.length === 1 ? 'that call is' : 'those calls are'} the jump with the best success rate.</>}
+          {!lifts.some((x) => x.pick) && <> No jump here has {MIN_COUNT} lifters behind it, so pick your own below.</>}
         </p>
+        </div>
+        {allCalled && !cdf.empty && (
+          <dl className="att-sum">
+            <div><dt>Land all three</dt><dd><Roll text={kg(totalThirds)} /><small>kg</small></dd></div>
+            <div><dt>Percentile</dt><dd><Roll text={pctNumber(then)} /><sup>{pctSuffix(then)}</sup></dd></div>
+            <p className="sub">{kg(totalThirds - total(inputs))} kg more than now, up from the {pctText(now)}.</p>
+          </dl>
+        )}
       </section>
 
       <div className="att-grid">
-        {lifts.map(({ l, r, opts, pick, call, second }, k) => (
+        {lifts.map(({ l, r, opts, pick, clears, call, second }, k) => (
           <section key={l} className="vcard rim att-lift rise" style={stagger(k)}>
             <div className="att-h">
               <h2>{LIFT_LABEL[l]}</h2>
@@ -86,11 +111,11 @@ function Body({ inputs, data }: { inputs: Inputs; data: Awaited<ReturnType<typeo
                   <div className="att-big"><Roll text={kg(second + call.j)} /><small>kg</small></div>
                   <p className="sub">
                     +{call.j.toFixed(1)} kg, made by {call.rate === null ? 'no one yet' : `${Math.round(call.rate * 100)}% of ${int(call.count)}`}
-                    {pick?.j === call.j ? <em className="tag">The pick</em> : <em className="tag own">Your choice</em>}
+                    {pick?.j === call.j ? <em className="tag">{clears ? 'The pick' : 'Best rate'}</em> : <em className="tag own">Your choice</em>}
                   </p>
                 </>
               ) : (
-                <p className="sub att-none">No jump here was made by 60% of the lifters who chose it. Pick one below to call it anyway.</p>
+                <p className="sub att-none">Under {MIN_COUNT} lifters tried any one jump, too few to pick for you. Tap one to call it.</p>
               )}
             </div>
 
