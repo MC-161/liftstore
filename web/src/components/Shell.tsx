@@ -8,7 +8,6 @@ import { Skeleton, type SkeletonShape } from './Skeleton'
 
 type Screen = 'verdict' | 'weight-class' | 'attempts' | 'head-to-head' | 'leaderboards' | 'entry'
 
-// The mark: three bars, rising. Drawn, so it takes the theme's colours.
 // The mark: a loaded barbell, side on. The plates are the three lifts,
 // deadlift innermost and largest, squat outermost.
 export const MARK_PLATES = [
@@ -132,15 +131,15 @@ export function TopNav({ active, inputs }: { active: Screen; inputs: Inputs | nu
 // desktop it skips the full strip.
 export function HeaderStrip({ inputs, compact = false }: { inputs: Inputs; compact?: boolean }) {
   const cls = className(inputs.sex, ipfClassIndex(inputs.sex, inputs.bw))
-  const meta = `${cls} kg class · ${EQUIP_LABEL[inputs.eq].toLowerCase()} · ${inputs.sex === 'm' ? 'men' : 'women'}`
+  const meta = `${cls} kg class · ${EQUIP_LABEL[inputs.eq].toLowerCase()} · ${inputs.sex === 'm' ? 'men' : 'women'}`
   return (
     <>
       {!compact && <div className="strip">
         <span className="item">Squat <b>{kg(inputs.s)}</b></span>
         <span className="item">Bench <b>{kg(inputs.b)}</b></span>
         <span className="item">Deadlift <b>{kg(inputs.d)}</b></span>
-        <span className="item">Total <b>{kg(total(inputs))} kg</b></span>
-        <span className="item">Bodyweight <b>{kg(inputs.bw)} kg</b></span>
+        <span className="item">Total <b>{kg(total(inputs))} kg</b></span>
+        <span className="item">Bodyweight <b>{kg(inputs.bw)} kg</b></span>
         <span className="meta-line">{meta}</span>
       </div>}
       {/* Phone: the same facts on one line, and the way back to change them. */}
@@ -148,7 +147,7 @@ export function HeaderStrip({ inputs, compact = false }: { inputs: Inputs; compa
         <span className="nums">
           {inputs.s}<i>/</i>{inputs.b}<i>/</i>{inputs.d}
         </span>
-        <span className="meta">{kg(total(inputs))} kg · {cls} kg · {EQUIP_LABEL[inputs.eq].toLowerCase()}</span>
+        <span className="meta">{kg(total(inputs))} kg · {cls} kg · {EQUIP_LABEL[inputs.eq].toLowerCase()}</span>
         <a className="edit" href={`/?${toQuery(inputs)}`} onClick={onLinkClick}>Edit</a>
       </div>
     </>
@@ -164,37 +163,44 @@ export function Footer() {
   )
 }
 
-// A 4xx carries the engine's own message, shown verbatim; a dead engine is
-// a different state, said differently.
+// Every dead end says what happened and offers the next step. A 4xx carries the
+// engine's own message, shown verbatim; an engine that isn't answering is a
+// different state, said differently (and only developers see how to start it).
 export function ErrorState({ error }: { error: unknown }) {
-  if (error instanceof ApiError) {
-    if (error.engineDown) {
-      return (
-        <div className="state error">
-          The engine isn’t answering.
-          <span className="code">Start engine_server and the gateway, then reload.</span>
-        </div>
-      )
-    }
-    return (
-      <div className="state error">
-        {error.message}
-        <span className="code">{error.status} · {error.code}</span>
+  const down = error instanceof ApiError && error.engineDown
+  const q = window.location.search
+  return (
+    <div className="state" role="alert">
+      <h1>{down ? 'We can’t reach the results right now' : 'That didn’t work'}</h1>
+      <p>
+        {down
+          ? 'Your lifts are saved in this page’s address, so nothing is lost. It’s usually back within a minute.'
+          : error instanceof ApiError ? error.message : 'Something went wrong while reading the results.'}
+      </p>
+      <div className="state-acts">
+        <button className="btn ink" type="button" onClick={() => window.location.reload()}>Try again</button>
+        <a className="btn" href={`/${q}`} onClick={onLinkClick}>Edit lifts</a>
       </div>
-    )
-  }
-  return <div className="state error">{String(error)}</div>
+      {import.meta.env.DEV && <code>{down ? 'Dev: start engine_server and the gateway.' : String(error)}</code>}
+    </div>
+  )
 }
 
 export function Loading({ shape }: { shape: SkeletonShape }) {
   return <Skeleton shape={shape} />
 }
 
+// A shared link without lifts, or a tab opened first: ask, or show one.
+export const EXAMPLE: Inputs = { s: 210, b: 130, d: 235, bw: 82.5, sex: 'm', eq: 'raw' }
 export function MissingInputs() {
   return (
     <div className="state">
-      Enter your lifts first.
-      <span className="code"><a href="/" onClick={onLinkClick} className="accent">Enter your lifts</a></span>
+      <h1>This page needs your lifts</h1>
+      <p>Enter a squat, bench, deadlift and bodyweight, and every screen reads from them.</p>
+      <div className="state-acts">
+        <a className="btn ink" href="/" onClick={onLinkClick}>Enter my lifts</a>
+        <a className="btn" href={`${window.location.pathname}?${toQuery(EXAMPLE)}`} onClick={onLinkClick}>See an example</a>
+      </div>
     </div>
   )
 }

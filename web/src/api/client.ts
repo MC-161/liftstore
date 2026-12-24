@@ -15,7 +15,26 @@ export class ApiError extends Error {
   }
 }
 
+// A cold or restarting engine drops the first request or two. Reads are safe to
+// repeat, so wait and try again before calling it down.
+const RETRY_MS = [700, 1800]
+
 export async function get<D extends DescMessage>(
+  schema: D,
+  path: string,
+  query: Record<string, string | number | undefined>,
+): Promise<MessageShape<D>> {
+  for (let k = 0; ; k++) {
+    try {
+      return await once(schema, path, query)
+    } catch (e) {
+      if (!(e instanceof ApiError && e.engineDown) || k >= RETRY_MS.length) throw e
+      await new Promise((ok) => setTimeout(ok, RETRY_MS[k]))
+    }
+  }
+}
+
+async function once<D extends DescMessage>(
   schema: D,
   path: string,
   query: Record<string, string | number | undefined>,

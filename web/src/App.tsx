@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Footer, MissingInputs, TopNav } from './components/Shell'
 import { fromQuery } from './lib/inputs'
 import { useRoute } from './router'
@@ -9,9 +10,17 @@ import { Share } from './screens/Share'
 import { Verdict } from './screens/Verdict'
 import { WeightClass } from './screens/WeightClass'
 
+const TITLES: Record<string, string> = {
+  '/v': 'Verdict', '/wc': 'Weight class', '/at': 'Attempts', '/h2h': 'Head to head', '/lb': 'Leaderboards', '/share': 'Share',
+}
+
 export default function App() {
   const { path, params } = useRoute()
   const inputs = fromQuery(params)
+  const title = TITLES[path]
+    ? `${TITLES[path]}${inputs ? `, ${inputs.s}/${inputs.b}/${inputs.d}` : ''} · Weak Link`
+    : 'Weak Link: which lift is holding you back?'
+  useEffect(() => { document.title = title }, [title])
 
   if (path === '/' || path === '') return <Entry initial={inputs} />
 

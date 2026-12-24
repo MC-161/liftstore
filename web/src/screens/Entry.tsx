@@ -3,8 +3,8 @@ import { datasetStats } from '../api/endpoints'
 import type { DatasetStatsResponse } from '../gen/engine_pb'
 import { int } from '../lib/format'
 import { EQUIP_LABEL, loadLast, saveLast, toQuery, validate, type Equip, type Field, type Inputs, type Sex } from '../lib/inputs'
-import { navigate } from '../router'
-import { Mark, ThemeToggle } from '../components/Shell'
+import { navigate, onLinkClick } from '../router'
+import { EXAMPLE, Mark, ThemeToggle } from '../components/Shell'
 import { liftVars } from '../lib/lifts'
 import { LiftField } from '../components/LiftField'
 import { kg } from '../lib/format'
@@ -53,9 +53,8 @@ export function Entry({ initial }: { initial: Inputs | null }) {
       <div className="inner">
         <h1>Which lift is holding you back?</h1>
         <p className="lede">
-          Your squat, bench and deadlift against{' '}
-          {stats ? `${(stats.results / 1e6).toFixed(1)} million` : 'millions of'} competition results, compared with
-          lifters your size. No account.
+          Your squat, bench and deadlift, compared with lifters your size across{' '}
+          {stats ? `${(stats.results / 1e6).toFixed(1)} million` : 'millions of'} competition results. No account.
         </p>
 
         <div className="entry-card">
@@ -99,7 +98,7 @@ export function Entry({ initial }: { initial: Inputs | null }) {
 
           <div className="entry-foot">
             <div className="livetotal" aria-live="polite">
-              {liveTotal !== null ? <>Total<b>{kg(liveTotal)} kg</b></> : 'Enter all three lifts'}
+              {liveTotal !== null ? <>Total<b>{kg(liveTotal)} kg</b></> : <span>New here? <a className="link" href={`/v?${toQuery(EXAMPLE)}`} onClick={onLinkClick}>See an example</a></span>}
             </div>
             <button className="btn primary analyse" type="submit">See my verdict</button>
           </div>
