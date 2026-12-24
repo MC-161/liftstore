@@ -196,7 +196,6 @@ function VersusBody({ inputs, data, scope, vs }: { inputs: Inputs; data: Awaited
   const tones = (l: Lift): Tone => (l === key ? 'acc' : 'tone-3')
   const toneMap = { squat: tones('squat'), bench: tones('bench'), deadlift: tones('deadlift') }
   const mean = data.dist.summary?.mean ?? 0
-  const sd = data.dist.summary?.sd ?? 0
   const diffTotal = mine.total - their.total
   const liftMax = Math.max(...LIFTS.map((l) => Math.max(mine[l], their[l])))
 
@@ -305,10 +304,10 @@ function VersusBody({ inputs, data, scope, vs }: { inputs: Inputs; data: Awaited
       </section>
 
       <section className="vcard rim duel-dist">
-        <div className="ph"><h2>Totals in the {cls} kg class</h2><span className="sub">{int(data.dist.summary?.n ?? 0)} results, mean {kg(mean)} kg, sd {kg(sd)} kg</span></div>
+        <div className="ph"><h2>Totals in the {cls} kg class</h2><span className="sub">{int(data.dist.summary?.n ?? 0)} results</span></div>
         <div className="well">
-          <DistributionChart cdf={cdf} marker={mine.total} mean={mean} sd={sd} height={170}
-            extra={[{ value: their.total, color: 'var(--text)', label: `${short} ${kg(their.total)}` }]} />
+          <DistributionChart cdf={cdf} marker={mine.total} mean={mean} height={170}
+            extra={[{ value: their.total, label: short }]} />
         </div>
         <p className="sub">
           {them.meet}, {them.date}. {int(them.results)} placed results {scope === 'class' && !data.fellBack ? `in the ${cls} kg class` : 'in this category'}; this is their best total.

@@ -1,124 +1,134 @@
 import { useId, useMemo, useRef, useState } from 'react'
-import type { Cdf } from '../api/cdf'
+import type { Bin, Cdf } from '../api/cdf'
 import { kg, pctText } from '../lib/format'
 
-// A histogram drawn as a smooth path through the bin midpoints (Catmull-Rom).
-// That is presentation of real counts; it is not a fitted curve, and it is not
-// labelled "normal". The sigma axis's percentages are read from the same bins
-// (spec 3.2), never from a normal table. Hovering reads the same CDF.
+// The class as a curve, you as a line. Everything is placed on one kilogram
+// scale: the curve, the round-number ticks, and each marker's own label, so
+// nothing needs a legend. The curve is the real counts, smoothed; it is not a
+// fitted normal. Under THIN results a curve would invent a shape, so those
+// groups are drawn as plain bars.
+const THIN = 500
 
+type Marker = { value: number; label: string; tone: 'you' | 'other' | 'mean' }
 type Props = {
   cdf: Cdf
   marker: number
   mean: number
-  sd: number
   height?: number
-  smoothing?: number // bins per smoothing window; the 2.5 kg bins are spiky
-  extra?: { value: number; color: string; label: string }[] // further labelled markers
+  extra?: { value: number; label: string }[]
 }
 
-export function DistributionChart({ cdf, marker, mean, sd, height = 180, smoothing = 4, extra = [] }: Props) {
+// Weighted moving average: 2.5 kg bins alternate between common and rare plate
+// loadings and would otherwise draw as a comb. Counts move to neighbouring
+// bins; none are invented.
+function smooth(counts: number[], reach: number): number[] {
+  return counts.map((_, i) => {
+    let s = 0, w = 0
+    for (let j = Math.max(0, i - reach); j <= Math.min(counts.length - 1, i + reach); j++) {
+      const k = reach + 1 - Math.abs(i - j)
+      s += counts[j] * k
+      w += k
+    }
+    return s / w
+  })
+}
+
+function merge(bins: Bin[], width: number): Bin[] {
+  const out = new Map<number, number>()
+  for (const b of bins) {
+    const low = Math.floor(b.low / width) * width
+    out.set(low, (out.get(low) ?? 0) + b.count)
+  }
+  return [...out].map(([low, count]) => ({ low, high: low + width, count }))
+}
+
+const W = 400
+
+export function DistributionChart({ cdf, marker, mean, height = 160, extra = [] }: Props) {
   const gid = useId().replace(/:/g, '')
   const box = useRef<HTMLDivElement>(null)
-  const [hover, setHover] = useState<{ x: number; v: number } | null>(null)
+  const [hover, setHover] = useState<number | null>(null) // 0..1 across the plot
 
-  const W = 400
-  const H = height
-  // The path depends only on the bins, not on the marker: built once per
-  // SUBMIT, so a slider drag only moves two lines.
+  // The body of the class, widened to fit the fixed markers. "You" can move
+  // (what-if sliders), so the scale reserves the sliders' whole reach once
+  // instead of rescaling under a drag.
+  const others = Math.max(0, ...extra.map((m) => m.value))
+  const anchor = useRef(marker).current
   const geom = useMemo(() => {
     if (cdf.empty) return null
-    const lo = cdf.bins[0].low
-    const hi = cdf.bins[cdf.bins.length - 1].high
+    const first = cdf.bins[0].low
+    const last = cdf.bins[cdf.bins.length - 1].high
+    const lo = Math.min(Math.max(first, cdf.valueAt(0.2) - 10), anchor - 70)
+    const hi = Math.max(Math.min(last, cdf.valueAt(99.8) + 10), anchor + 70, others + 20)
     const x = (v: number) => ((v - lo) / (hi - lo)) * W
-    // Moving-average over `smoothing` bins, so 2.5 kg bins (plate steps) don't
-    // draw as a comb. Counts are only redistributed, never invented.
-    const raw = cdf.bins.map((b) => b.count)
-    const half = Math.floor(smoothing / 2)
-    const smooth = raw.map((_, i) => {
-      let s = 0, c = 0
-      for (let j = i - half; j <= i + half; j++) if (j >= 0 && j < raw.length) { s += raw[j]; c++ }
-      return s / c
-    })
-    const peak = Math.max(...smooth)
-    const pts = cdf.bins.map((b, i) => [x((b.low + b.high) / 2), H - 8 - (smooth[i] / peak) * (H - 24)] as const)
-    let d = `M${pts[0][0]},${pts[0][1]}`
-    for (let i = 0; i < pts.length - 1; i++) {
-      const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)]
-      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6]
-      const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6]
-      d += ` C${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${p2[0]},${p2[1]}`
+    const step = [25, 50, 100, 200].find((s) => (hi - lo) / s <= 7) ?? 250
+    const ticks: number[] = []
+    for (let t = Math.ceil(lo / step) * step; t <= hi; t += step) ticks.push(t)
+
+    const y = (share: number) => height - share * (height - 12)
+    if (cdf.n < THIN) {
+      const bars = merge(cdf.bins, 10)
+      const peak = Math.max(...bars.map((b) => b.count))
+      return { lo, hi, x, ticks, bars: bars.map((b) => ({ x: x(b.low), w: x(b.high) - x(b.low), h: (b.count / peak) * (height - 12) })), line: '', area: '' }
     }
-    const area = `${d} L${pts[pts.length - 1][0]},${H - 8} L${pts[0][0]},${H - 8} Z`
-    return { lo, hi, x, d, area }
-  }, [cdf, H, smoothing])
+    const s = smooth(cdf.bins.map((b) => b.count), 7)
+    const peak = Math.max(...s)
+    const line = cdf.bins.map((b, i) => `${i ? 'L' : 'M'}${x((b.low + b.high) / 2).toFixed(2)},${y(s[i] / peak).toFixed(2)}`).join(' ')
+    const area = `${line} L${x(last)},${height} L${x(first)},${height} Z`
+    return { lo, hi, x, ticks, bars: null, line, area }
+  }, [cdf, height, others, anchor])
 
-  if (!geom) return <div className="note">No results in this group.</div>
-  const { lo, hi, x, d, area } = geom
-  const mx = Math.max(0, Math.min(W, x(marker)))
+  if (!geom) return <p className="sub">No results in this group.</p>
+  const { lo, hi, x, ticks, bars, line, area } = geom
+  const at = (v: number) => Math.max(0, Math.min(100, (x(v) / W) * 100))
 
-  const marks = [-3, -2, -1, 0, 1, 2, 3].map((k) => {
-    const v = mean + k * sd
-    return { k, v, inRange: v >= lo && v <= hi, p: cdf.percentileAt(v) }
-  })
+  // "You" and the average share a row and read outwards, away from each
+  // other; anyone else gets the row above.
+  const youRight = marker >= mean
+  const marks: (Marker & { right: boolean; row: number })[] = [
+    { value: mean, label: 'Average', tone: 'mean', right: !youRight && at(mean) < 78, row: extra.length },
+    { value: marker, label: 'You', tone: 'you', right: youRight ? at(marker) < 78 : at(marker) < 14, row: extra.length },
+    ...extra.map((m, k) => ({ ...m, tone: 'other' as const, right: at(m.value) < 60, row: k })),
+  ]
+  const head = (extra.length + 1) * 36
 
-  function onMove(e: React.MouseEvent) {
+  function onMove(e: React.PointerEvent) {
     const r = box.current!.getBoundingClientRect()
-    const fx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))
-    setHover({ x: fx * r.width, v: lo + fx * (hi - lo) })
+    setHover(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)))
   }
+  const hv = hover === null ? 0 : lo + hover * (hi - lo)
 
   return (
-    <div>
-      <div ref={box} className="chart" onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
-        <svg viewBox={`0 0 ${W} ${H}`} width="100%" preserveAspectRatio="none" style={{ display: 'block', height: H }}>
+    <div className="dist" role="img"
+      aria-label={`Totals in this group from ${Math.round(lo)} to ${Math.round(hi)} kg. Average ${kg(mean)} kg, you ${kg(marker)} kg, ${pctText(cdf.percentileAt(marker))} percentile.`}>
+      <div ref={box} className="dist-plot" style={{ paddingTop: head }} onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)}>
+        <svg viewBox={`0 0 ${W} ${height}`} preserveAspectRatio="none" style={{ height }} aria-hidden="true">
           <defs>
-            <linearGradient id={`fill-${gid}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.55" />
-              <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.02" />
-            </linearGradient>
-            <linearGradient id={`rest-${gid}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--text-3)" stopOpacity="0.28" />
-              <stop offset="100%" stopColor="var(--text-3)" stopOpacity="0.02" />
-            </linearGradient>
-            <clipPath id={`clip-${gid}`}><rect x={0} y={0} width={mx} height={H} /></clipPath>
+            <clipPath id={`clip-${gid}`}><rect x={0} y={0} width={Math.max(0, x(marker))} height={height} /></clipPath>
           </defs>
-          <path d={area} fill={`url(#rest-${gid})`} className="fade-in" />
-          {/* The same area, clipped at the lifter's total: "this much of the group is below you". */}
-          <path d={area} fill={`url(#fill-${gid})`} clipPath={`url(#clip-${gid})`} className="fade-in" style={{ '--i': 2 } as React.CSSProperties} />
-          <path d={d} fill="none" stroke="var(--text-3)" strokeWidth={1.25} vectorEffect="non-scaling-stroke"
-            pathLength={1000} className="draw" />
-          <line x1={x(mean)} x2={x(mean)} y1={8} y2={H - 8} stroke="var(--text-3)" strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />
-          <line x1={mx} x2={mx} y1={4} y2={H - 8} stroke="var(--accent)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
-          {extra.map((m) => {
-            const ex = Math.max(0, Math.min(W, x(m.value)))
-            return <line key={m.label} x1={ex} x2={ex} y1={4} y2={H - 8} stroke={m.color} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
-          })}
-          {hover && (
-            <line x1={(hover.x / box.current!.getBoundingClientRect().width) * W} x2={(hover.x / box.current!.getBoundingClientRect().width) * W}
-              y1={4} y2={H - 8} stroke="var(--text-2)" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
-          )}
-          <line x1={0} x2={W} y1={H - 8} y2={H - 8} stroke="var(--line)" vectorEffect="non-scaling-stroke" />
+          {[false, true].map((below) => (
+            <g key={String(below)} className={below ? 'below' : 'all'} clipPath={below ? `url(#clip-${gid})` : undefined}>
+              {bars ? bars.map((b) => <rect key={b.x} x={b.x + 0.5} y={height - b.h} width={Math.max(0.5, b.w - 1)} height={b.h} />) : <path d={area} />}
+            </g>
+          ))}
+          {!bars && <path d={line} className="edge" vectorEffect="non-scaling-stroke" />}
         </svg>
-        {extra.length > 0 && [{ value: marker, color: 'var(--accent)', label: 'You' }, ...extra].map((m, k) => (
-          <div key={m.label} className="meta" style={{ fontWeight: 600,
-            position: 'absolute', top: 2 + k * 16, left: `${(Math.max(0, Math.min(W, x(m.value))) / W) * 100}%`,
-            transform: x(m.value) > W * 0.7 ? 'translateX(calc(-100% - 6px))' : 'translateX(6px)', color: m.color, whiteSpace: 'nowrap',
-          }}>{m.label}</div>
-        ))}
-        {hover && (
-          <div className="tip" style={{ left: hover.x, top: 20 }}>
-            <b>{kg(hover.v)} kg</b> <span className="dim">· {pctText(cdf.percentileAt(hover.v))} percentile</span>
+        {marks.map((m) => (
+          <div key={m.label} className={`dist-mk ${m.tone}${m.right ? '' : ' left'}`} style={{ left: `${at(m.value)}%`, top: m.row * 36 }}>
+            <span><em>{m.label}</em><b className="mono">{kg(m.value)}</b></span>
           </div>
+        ))}
+        {hover !== null && (
+          <>
+            <i className="dist-hair" style={{ left: `${hover * 100}%`, top: head }} />
+            <div className="tip" style={{ left: `clamp(84px, ${hover * 100}%, calc(100% - 84px))`, top: head + 8 }}>
+              <b>{Math.round(hv)} kg</b> <span className="dim">beats {pctText(cdf.percentileAt(hv)) === '<1st' ? 'under 1' : Math.floor(cdf.percentileAt(hv))} in 100</span>
+            </div>
+          </>
         )}
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', marginTop: 8 }}>
-        {marks.map((m) => (
-          <div key={m.k} style={{ textAlign: 'center', opacity: m.inRange ? 1 : 0.4 }} title={`${kg(m.v)} kg`}>
-            <div className="meta">{m.k === 0 ? 'mean' : `${m.k > 0 ? '+' : '−'}${Math.abs(m.k)} sd`}</div>
-            <div className="meta" style={{ color: 'var(--text-2)' }}>{m.inRange ? `${m.p.toFixed(1)}%` : '—'}</div>
-          </div>
-        ))}
+      <div className="dist-axis mono" aria-hidden="true">
+        {ticks.map((t) => <span key={t} style={{ left: `${at(t)}%` }}>{t}</span>)}
       </div>
     </div>
   )

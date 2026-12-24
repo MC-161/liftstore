@@ -312,11 +312,11 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
 
       <div className="vlower">
         <section className="cls">
-          <div className="ph"><h2>Totals in the {data.pt.weightClass} kg class</h2><span className="sub">{int(data.dt.summary?.n ?? 0)} results, mean {kg(mean)} kg, sd {kg(sd)} kg</span></div>
+          <div className="ph"><h2>Totals in the {data.pt.weightClass} kg class</h2><span className="sub">{int(data.dt.summary?.n ?? 0)} results</span></div>
           <div className="well">
-            <DistributionChart cdf={cdf.total} marker={projected} mean={mean} sd={sd} height={150} />
+            <DistributionChart cdf={cdf.total} marker={projected} mean={mean} height={150} />
           </div>
-          <p className="sub">Share of the class below each mark, read from the data.</p>
+          <p className="sub">The shaded part is everyone your total beats. Hover or tap the curve to read any total.</p>
         </section>
         <section className="near">
           <h2>Nearest lifters by total</h2>
