@@ -6,6 +6,7 @@ import { ErrorState, HeaderStrip, Loading, MARK_PLATES } from '../components/She
 import { int, kg, LIFT_WIRE, LIFTS, pctNumber, pctSuffix, pctText, type Lift } from '../lib/format'
 import { EQUIP_LABEL, classGroup, group, toQuery, total, type Inputs } from '../lib/inputs'
 import { type Lit } from '../lib/lifts'
+import { BEHIND } from '../lib/verdict'
 import { shareTarget } from '../lib/publicUrl'
 import { useSubmit } from '../lib/useSubmit'
 import { navigate } from '../router'
@@ -67,30 +68,58 @@ export function Share({ inputs }: { inputs: Inputs }) {
   const [look, setLook] = useState<Look>(() => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'))
   const [saving, setSaving] = useState(false)
 
-  async function savePng() {
+  async function render(): Promise<Blob | null> {
     const svg = ref.current?.querySelector('svg')
-    if (!svg) return
+    if (!svg) return null
+    fontCss ??= inlineFonts()
+    const clone = svg.cloneNode(true) as SVGSVGElement
+    const style = document.createElementNS('http://www.w3.org/2000/svg', 'style')
+    style.textContent = await fontCss
+    clone.insertBefore(style, clone.firstChild)
+    const xml = new XMLSerializer().serializeToString(clone)
+    const img = new Image()
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`
+    await img.decode()
+    const c = document.createElement('canvas')
+    c.width = c.height = 1080
+    c.getContext('2d')!.drawImage(img, 0, 0, 1080, 1080)
+    return new Promise((ok) => c.toBlob(ok, 'image/png'))
+  }
+
+  // Phones get the system share sheet with the image attached; everywhere
+  // else, and if the sheet refuses, the file is saved.
+  const canSend = typeof navigator.canShare === 'function' && window.matchMedia('(pointer: coarse)').matches
+    && navigator.canShare({ files: [new File([], 'x.png', { type: 'image/png' })] })
+  async function save(send: boolean) {
     setSaving(true)
     try {
-      fontCss ??= inlineFonts()
-      const clone = svg.cloneNode(true) as SVGSVGElement
-      const style = document.createElementNS('http://www.w3.org/2000/svg', 'style')
-      style.textContent = await fontCss
-      clone.insertBefore(style, clone.firstChild)
-      const xml = new XMLSerializer().serializeToString(clone)
-      const img = new Image()
-      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`
-      await img.decode()
-      const c = document.createElement('canvas')
-      c.width = c.height = 1080
-      c.getContext('2d')!.drawImage(img, 0, 0, 1080, 1080)
+      const png = await render()
+      if (!png) return
+      if (send) {
+        try {
+          await navigator.share({ files: [new File([png], 'weak-link-verdict.png', { type: 'image/png' })] })
+          return
+        } catch (e) {
+          if ((e as Error).name === 'AbortError') return // closed the sheet
+        }
+      }
       const a = document.createElement('a')
-      a.href = c.toDataURL('image/png')
+      a.href = URL.createObjectURL(png)
       a.download = 'weak-link-verdict.png'
       a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
     } finally {
       setSaving(false)
     }
+  }
+
+  const [copied, setCopied] = useState(false)
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(`${target?.base ?? window.location.origin}/v?${key}`)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch { /* clipboard blocked: the address bar still has it */ }
   }
 
   return (
@@ -114,9 +143,10 @@ export function Share({ inputs }: { inputs: Inputs }) {
             </div>
             <div className="actions">
               <button className="btn" onClick={() => navigate(`/v?${key}`)}>Back to verdict</button>
-              <button className="btn ink" onClick={savePng} disabled={saving}>{saving ? 'Saving…' : 'Save PNG'}</button>
+              <button className="btn" onClick={copyLink} aria-live="polite">{copied ? 'Link copied' : 'Copy link'}</button>
+              <button className="btn ink" onClick={() => save(canSend)} disabled={saving}>{saving ? 'Drawing…' : canSend ? 'Share image' : 'Save image'}</button>
             </div>
-            {target && !target.label && (
+            {import.meta.env.DEV && target && !target.label && (
               <p className="sub share-note">
                 The QR code opens this verdict on any phone on your Wi-Fi ({target.base}). Set <code>VITE_PUBLIC_URL</code> in{' '}
                 <code>web/.env</code> to point it, and the printed link, at the deployed site.
@@ -148,11 +178,11 @@ function Card({ inputs, data, look, href, label }: {
   const { lit, pt, weakest, cond } = data
   const C = LOOKS[look]
   const share = cond.n > 0 ? cond.below / cond.n : 0.5
-  const behind = share < 0.45
+  const behind = share < BEHIND
 
   // First person: it's the lifter's card, posted by the lifter.
   const lines = share < 0.25 ? [`My ${weakest}`, 'is holding me back.']
-    : behind ? [`My ${weakest} is`, 'a little behind.'] : ['Balanced across', 'all three lifts.']
+    : behind ? [`My ${weakest} is`, 'a little behind.'] : ['No weak link', 'in my total.']
 
   // Same tones as Verdict: by rank, the weakest in the accent when it's behind.
   const order = [...LIFTS].sort((a, b) => lit[a] - lit[b])
@@ -190,7 +220,7 @@ function Card({ inputs, data, look, href, label }: {
       </text>
 
       {/* overall */}
-      <text x="72" y="540" fill={C.text} fontSize="132" fontWeight="700" letterSpacing="-6">
+      <text x="72" y="540" fill={C.text} fontSize="132" fontWeight="700" letterSpacing="-3">
         {pctNumber(pt.percentile)}<tspan fontSize="48" fontWeight="500" dx="6" dy="-62" letterSpacing="0">{pctSuffix(pt.percentile)}</tspan>
       </text>
       <text x="76" y="590" fill={C.dim} fontSize="26" fontWeight="500">percentile overall</text>
@@ -210,13 +240,13 @@ function Card({ inputs, data, look, href, label }: {
       <line x1="72" x2="1008" y1="700" y2="700" stroke={C.line} strokeWidth="2" />
       {LIFTS.map((l, k) => {
         const y = 768 + k * 74
-        const w = (Math.max(0, Math.min(100, lit[l])) / 100) * 520
+        const w = (Math.max(0, Math.min(100, lit[l])) / 100) * 470
         const weak = l === weakest && behind
         return (
           <g key={l}>
             <text x="72" y={y} fill={weak ? C.accentText : C.text} fontSize="30" fontWeight="700">{NAME[l]}</text>
             <text x="250" y={y} fill={C.dim} fontSize="24" fontFamily={MONO}>{kg(value(inputs, l))} kg</text>
-            <rect x="420" y={y - 14} width="520" height="12" rx="6" fill={C.track} />
+            <rect x="420" y={y - 14} width="470" height="12" rx="6" fill={C.track} />
             <rect x="420" y={y - 14} width={Math.max(12, w)} height="12" rx="6" fill={tone[l]} />
             <text x="1008" y={y} fill={weak ? C.accentText : C.text} fontSize="28" fontWeight="700" textAnchor="end">{pctText(lit[l])}</text>
           </g>
