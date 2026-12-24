@@ -1,14 +1,15 @@
-// The body map: front and back, each muscle group lit by the lift that trains
-// it, by RELATIVE percentile -- each lift against the lifter's other two, not
-// the population -- so a strong lifter doesn't glow uniformly and the weak
-// lift stays visible.
-//   squat    -> quads, adductors
+// The body map, front and back. Each muscle belongs to the lift it does most of
+// the work in, and is shaded by that lift's percentile: darker (lighter, on the
+// dark theme) is higher. Whole muscles, never part-filled, because half a
+// muscle would claim something about the muscle that the data doesn't know.
+// The accent marks the weak lift.
+//   squat    -> quads, inner thighs
 //   bench    -> chest, front delts, triceps
 //   deadlift -> hamstrings, glutes, lower back, lats, traps
 // Everything else is neutral: no lift here is scored on it.
 
 import type { Lift } from '../lib/format'
-import { LIFT_COLOR, relative, strength, type Lit } from '../lib/lifts'
+import type { Lit } from '../lib/lifts'
 
 type Part = { d: string; lift: Lift | null }
 
@@ -42,7 +43,7 @@ const FRONT: Part[] = [
 const BACK: Part[] = [
   ...one(null, HEAD), ...one(null, NECK),
   ...one('deadlift', 'M100 56 L124 71 Q113 92 100 112 Q87 92 76 71 Z'),
-  ...both('bench', 'M76 72 Q62 74 56 92 Q58 104 69 102 Q72 88 80 79 Z'),
+  ...both(null, 'M76 72 Q62 74 56 92 Q58 104 69 102 Q72 88 80 79 Z'),
   ...both('bench', UPPER_ARM),
   ...both(null, FOREARM),
   ...both('deadlift', 'M77 82 Q70 116 80 150 L95 142 Q92 112 88 96 Q84 88 77 82 Z'),
@@ -55,171 +56,106 @@ const BACK: Part[] = [
   ...both(null, FOOT),
 ]
 
-const NAME: Record<Lift, string> = { squat: 'Squat', bench: 'Bench', deadlift: 'Deadlift' }
-
-// Colours: CSS variables on the page (they follow the theme); explicit hex
-// when the SVG is rasterised outside the page (the share card's PNG).
-export type Palette = { lift: Record<Lift, string>; off: string; edge: string; mix: (hue: string, k: number, off: string) => string }
-
-export const CSS_PALETTE: Palette = {
-  lift: LIFT_COLOR,
-  off: 'var(--muscle-off)',
-  edge: 'var(--surface)',
-  mix: (hue, k, off) => `color-mix(in oklab, ${hue} ${Math.round(k * 100)}%, ${off})`,
+// Names for the muscles of one lift, set in the gap between the two bodies.
+// x, y: the point on the muscle; ly: the label's line. 400-wide units.
+type Tag = { name: string; x: number; y: number; ly: number; side: 'front' | 'back' }
+const TAGS: Record<Lift, Tag[]> = {
+  squat: [
+    { name: 'Inner thighs', x: 103, y: 206, ly: 206, side: 'front' },
+    { name: 'Quads', x: 119, y: 240, ly: 240, side: 'front' },
+  ],
+  bench: [
+    { name: 'Front delts', x: 137, y: 84, ly: 74, side: 'front' },
+    { name: 'Chest', x: 113, y: 98, ly: 98, side: 'front' },
+    { name: 'Triceps', x: 261, y: 122, ly: 122, side: 'back' },
+  ],
+  deadlift: [
+    { name: 'Traps', x: 291, y: 80, ly: 74, side: 'back' },
+    { name: 'Lats', x: 281, y: 118, ly: 112, side: 'back' },
+    { name: 'Lower back', x: 296, y: 150, ly: 150, side: 'back' },
+    { name: 'Glutes', x: 286, y: 192, ly: 192, side: 'back' },
+    { name: 'Hamstrings', x: 285, y: 248, ly: 248, side: 'back' },
+  ],
 }
+const EDGE = { front: 160, back: 240 }
 
-function View({ parts, percentiles, focus, onHover, palette }: {
-  parts: Part[]; percentiles: Lit; focus: Lift | null; onHover?: (l: Lift | null) => void; palette: Palette
+// How far from empty (0) to full tone (1) a percentile sits. Never quite empty:
+// a scored muscle always reads as scored.
+export const depth = (percentile: number) => 0.12 + 0.88 * (Math.max(0, Math.min(100, percentile)) / 100)
+export const shade = (percentile: number, weak = false) =>
+  weak ? 'var(--accent-fill)' : `color-mix(in oklab, var(--tone-2) ${Math.round(depth(percentile) * 100)}%, var(--empty))`
+
+function View({ parts, percentiles, weak, active, onHover, onPick }: {
+  parts: Part[]; percentiles: Lit; weak: Lift | null; active: Lift | null
+  onHover?: (l: Lift | null) => void; onPick?: (l: Lift) => void
 }) {
-  const rel = relative(percentiles)
-  return (
-    <>
-      {parts.map((p, k) => (
-        <path key={k} d={p.d} data-lift={p.lift ?? ''} className={p.lift && p.lift === focus ? 'on' : undefined}
-          fill={p.lift ? palette.mix(palette.lift[p.lift], strength(rel[p.lift]), palette.off) : palette.off}
-          stroke={palette.edge} strokeWidth={1.6} strokeLinejoin="round"
-          onMouseEnter={onHover && p.lift ? () => onHover(p.lift) : undefined}
-          onMouseLeave={onHover && p.lift ? () => onHover(null) : undefined}
-          style={onHover && p.lift ? { cursor: 'pointer' } : undefined}>
-          {p.lift && <title>{`${NAME[p.lift]} · ${Math.floor(percentiles[p.lift])}th percentile`}</title>}
-        </path>
-      ))}
-    </>
-  )
-}
-
-type Props = {
-  percentiles: Lit
-  height?: number
-  views?: 'both' | 'front'
-  focus?: Lift | null
-  onHover?: (l: Lift | null) => void
-}
-
-// On-page body map, captioned.
-export function BodyMap({ percentiles, height = 380, views = 'both', focus = null, onHover }: Props) {
-  const w = (height * 200) / 420
-  const label = `Muscles lit by relative strength: squat ${Math.floor(percentiles.squat)}th, bench ${Math.floor(percentiles.bench)}th, deadlift ${Math.floor(percentiles.deadlift)}th percentile`
-  const sides: ['Front' | 'Back', Part[]][] = views === 'both' ? [['Front', FRONT], ['Back', BACK]] : [['Front', FRONT]]
-  return (
-    <div className={`bodymap${focus ? ' focus' : ''}`} role="img" aria-label={label}>
-      {sides.map(([name, parts]) => (
-        <figure key={name}>
-          <svg viewBox="0 0 200 420" width={w} height={height} aria-hidden="true">
-            <View parts={parts} percentiles={percentiles} focus={focus} onHover={onHover} palette={CSS_PALETTE} />
-          </svg>
-          {views === 'both' && <figcaption>{name}</figcaption>}
-        </figure>
-      ))}
-    </div>
-  )
-}
-
-// Bare SVG group for embedding in another SVG (the share card), with fixed
-// colours. Front and back side by side, 400 wide x 420 tall in its own units.
-export function BodyMapGroup({ percentiles, palette }: { percentiles: Lit; palette: Palette }) {
-  return (
-    <g>
-      <g><View parts={FRONT} percentiles={percentiles} focus={null} palette={palette} /></g>
-      <g transform="translate(200 0)"><View parts={BACK} percentiles={percentiles} focus={null} palette={palette} /></g>
-    </g>
-  )
-}
-
-// JS colour mix for the exported PNG (no color-mix() outside the page).
-export function hexMix(hue: string, k: number, off: string): string {
-  const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
-  const a = rgb(off), b = rgb(hue)
-  const c = a.map((v, i) => Math.round(v + (b[i] - v) * k))
-  return `rgb(${c[0]},${c[1]},${c[2]})`
-}
-
-// Studio body: every scored muscle group starts as an empty outline and fills
-// from the bottom to its lift's percentile, like a glass. Tone by rank (the
-// weakest can carry the accent), so the level, not the hue, is the reading.
-export type Tone = 'acc' | 'tone-1' | 'tone-2' | 'tone-3'
-
-function FillView({ parts, percentiles, tones, onHover }: {
-  parts: Part[]; percentiles: Lit; tones: Record<Lift, Tone>; onHover?: (l: Lift | null) => void
-}) {
-  const lifts: Lift[] = ['squat', 'bench', 'deadlift']
   return (
     <>
       <g className="sil">{parts.map((p, k) => <path key={k} d={p.d} />)}</g>
-      {parts.map((p, k) => (
-        <path key={k} d={p.d} data-lift={p.lift ?? ''} className={p.lift ? 'm base' : 'm off'}
-          onMouseEnter={onHover && p.lift ? () => onHover(p.lift) : undefined}
-          onMouseLeave={onHover && p.lift ? () => onHover(null) : undefined} />
-      ))}
-      {lifts.map((l) => {
-        const own = parts.filter((p) => p.lift === l)
-        if (own.length === 0) return null
-        const empty = Math.max(0, Math.min(100, 100 - percentiles[l]))
-        return (
-          <g key={l} className={`fill fill-${l}`} data-lift={l}
-            style={{ clipPath: `inset(${empty.toFixed(1)}% 0 0 0)`, fill: `var(--${tones[l]})` }}>
-            {own.map((p, k) => (
-              <path key={k} d={p.d} className="m"
-                onMouseEnter={onHover ? () => onHover(l) : undefined}
-                onMouseLeave={onHover ? () => onHover(null) : undefined} />
-            ))}
-          </g>
-        )
-      })}
+      {parts.map(({ d, lift }, k) => lift ? (
+        <path key={k} d={d} className={`m lit${lift === active ? ' on' : ''}`} style={{ fill: shade(percentiles[lift], lift === weak) }}
+          onPointerEnter={onHover && ((e) => e.pointerType === 'mouse' && onHover(lift))}
+          onPointerLeave={onHover && (() => onHover(null))}
+          onClick={onPick && (() => onPick(lift))} />
+      ) : <path key={k} d={d} className="m off" />)}
     </>
   )
 }
 
-export function BodyFill({ percentiles, tones, focus = null, onHover }: {
-  percentiles: Lit; tones: Record<Lift, Tone>; focus?: Lift | null; onHover?: (l: Lift | null) => void
+// `named` labels one lift's muscles; `focus` also dims the other two.
+export function BodyMap({ percentiles, weak = null, named = null, focus = null, onHover, onPick }: {
+  percentiles: Lit; weak?: Lift | null; named?: Lift | null; focus?: Lift | null
+  onHover?: (l: Lift | null) => void; onPick?: (l: Lift) => void
 }) {
-  const label = `Each muscle group filled to its percentile: squat ${Math.floor(percentiles.squat)}th, bench ${Math.floor(percentiles.bench)}th, deadlift ${Math.floor(percentiles.deadlift)}th`
+  const label = `Muscles shaded by percentile: squat ${Math.floor(percentiles.squat)}, bench ${Math.floor(percentiles.bench)}, deadlift ${Math.floor(percentiles.deadlift)}`
+  const view = { percentiles, weak, active: focus, onHover, onPick }
   return (
-    <div className="bodyfill" data-focus={focus ?? undefined}>
+    <div className={`bodyfill${onPick ? ' tappable' : ''}`} data-focus={focus ?? undefined}>
       <svg viewBox="34 4 332 420" role="img" aria-label={label}>
         <ellipse className="floor" cx="100" cy="408" rx="44" ry="6" />
         <ellipse className="floor" cx="300" cy="408" rx="44" ry="6" />
-        <g><FillView parts={FRONT} percentiles={percentiles} tones={tones} onHover={onHover} /></g>
-        <g transform="translate(200 0)"><FillView parts={BACK} percentiles={percentiles} tones={tones} onHover={onHover} /></g>
+        <g><View parts={FRONT} {...view} /></g>
+        <g transform="translate(200 0)"><View parts={BACK} {...view} /></g>
+        {named && (
+          <g key={named} className="tag">
+            {TAGS[named].map((t) => (
+              <g key={t.name}>
+                <line x1={t.x} y1={t.y} x2={EDGE[t.side]} y2={t.ly} />
+                <circle cx={t.x} cy={t.y} r={2.6} />
+                <text x={EDGE[t.side] + (t.side === 'front' ? 4 : -4)} y={t.ly} dy="0.35em" textAnchor={t.side === 'front' ? 'start' : 'end'}>{t.name}</text>
+              </g>
+            ))}
+          </g>
+        )}
       </svg>
       <div className="fb"><span>Front</span><span>Back</span></div>
     </div>
   )
 }
 
-// The same filling body for the share card, drawn with plain colours and SVG
-// clip paths instead of CSS variables and clip-path: the PNG export rasterises
-// the card outside the page, where neither resolves.
-export type FillColors = { lift: Record<Lift, string>; sil: string; empty: string; off: string; edge: string }
+// The same body for the share card, in plain hex: the PNG export rasterises
+// the card outside the page, where CSS variables and color-mix() don't resolve.
+export type MapColors = { full: string; accent: string; sil: string; empty: string; off: string; edge: string }
 
-export function BodyFillGroup({ percentiles, colors, id }: { percentiles: Lit; colors: FillColors; id: string }) {
-  const lifts: Lift[] = ['squat', 'bench', 'deadlift']
-  const view = (parts: Part[], side: string) => (
+function hexMix(hue: string, k: number, off: string): string {
+  const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+  const a = rgb(off), b = rgb(hue)
+  const c = a.map((v, i) => Math.round(v + (b[i] - v) * k))
+  return `rgb(${c[0]},${c[1]},${c[2]})`
+}
+
+export function BodyMapGroup({ percentiles, weak, colors }: { percentiles: Lit; weak: Lift | null; colors: MapColors }) {
+  const fill = (l: Lift | null) => !l ? colors.off : l === weak ? colors.accent : hexMix(colors.full, depth(percentiles[l]), colors.empty)
+  const view = (parts: Part[]) => (
     <>
       <g fill={colors.sil} stroke={colors.sil} strokeWidth={7} strokeLinejoin="round">{parts.map((p, k) => <path key={k} d={p.d} />)}</g>
-      <g stroke={colors.edge} strokeWidth={1.4} strokeLinejoin="round">
-        {parts.map((p, k) => <path key={k} d={p.d} fill={p.lift ? colors.empty : colors.off} />)}
-      </g>
-      {lifts.map((l) => {
-        const own = parts.filter((p) => p.lift === l)
-        if (own.length === 0) return null
-        const empty = Math.max(0, Math.min(1, 1 - percentiles[l] / 100))
-        const cid = `${id}-${side}-${l}`
-        return (
-          <g key={l}>
-            <clipPath id={cid} clipPathUnits="objectBoundingBox"><rect x={-0.1} y={empty} width={1.2} height={1.1} /></clipPath>
-            <g clipPath={`url(#${cid})`} fill={colors.lift[l]} stroke={colors.edge} strokeWidth={1.4} strokeLinejoin="round">
-              {own.map((p, k) => <path key={k} d={p.d} />)}
-            </g>
-          </g>
-        )
-      })}
+      <g stroke={colors.edge} strokeWidth={1.4} strokeLinejoin="round">{parts.map((p, k) => <path key={k} d={p.d} fill={fill(p.lift)} />)}</g>
     </>
   )
   return (
     <g>
-      <g>{view(FRONT, 'f')}</g>
-      <g transform="translate(200 0)">{view(BACK, 'b')}</g>
+      <g>{view(FRONT)}</g>
+      <g transform="translate(200 0)">{view(BACK)}</g>
     </g>
   )
 }

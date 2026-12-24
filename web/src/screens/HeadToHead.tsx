@@ -3,7 +3,7 @@ import { ApiError } from '../api/client'
 import { Cdf } from '../api/cdf'
 import { distribution, leaderboard, lifterByName, percentile } from '../api/endpoints'
 import { DistributionChart } from '../components/DistributionChart'
-import { BodyFill, type Tone } from '../components/Figure'
+import { BodyMap } from '../components/Figure'
 import { ErrorState, HeaderStrip, Loading } from '../components/Shell'
 import { abbreviate, int, kg, LIFT_LABEL, LIFTS, pctText, type Lift } from '../lib/format'
 import { classGroup, className, group, ipfClassIndex, toQuery, total, type Inputs } from '../lib/inputs'
@@ -192,9 +192,6 @@ function VersusBody({ inputs, data, scope, vs }: { inputs: Inputs; data: Awaited
     bench: Number.isNaN(themPct.bench) ? 0 : themPct.bench,
     deadlift: Number.isNaN(themPct.deadlift) ? 0 : themPct.deadlift,
   }
-  // Both bodies in the same quiet tone; the deciding lift carries the accent.
-  const tones = (l: Lift): Tone => (l === key ? 'acc' : 'tone-3')
-  const toneMap = { squat: tones('squat'), bench: tones('bench'), deadlift: tones('deadlift') }
   const mean = data.dist.summary?.mean ?? 0
   const diffTotal = mine.total - their.total
   const liftMax = Math.max(...LIFTS.map((l) => Math.max(mine[l], their[l])))
@@ -235,7 +232,7 @@ function VersusBody({ inputs, data, scope, vs }: { inputs: Inputs; data: Awaited
       <section className="duel-main">
         <figure className="duel-side">
           <figcaption><b>You</b><span>{kg(inputs.bw)} kg bodyweight</span></figcaption>
-          <BodyFill percentiles={youLit} tones={toneMap} />
+          <BodyMap percentiles={youLit} weak={key} />
           <div className="duel-total"><span><CountUp value={mine.total} format={kg} /></span><small>kg</small></div>
           <p className="sub">{pctText(youPct.total)} percentile, DOTS {myDots.toFixed(1)}</p>
         </figure>
@@ -243,7 +240,7 @@ function VersusBody({ inputs, data, scope, vs }: { inputs: Inputs; data: Awaited
         <div className="duel-rows">
           <div className="duel-intro">
             <h2>Lift by lift</h2>
-            <p className="sub">Bars are kilograms, drawn to the same scale. The striped part is the gap between you.</p>
+            <p className="sub">Bars are kilograms, drawn to the same scale. The striped part is the gap between you. On the bodies, stronger shading is a higher percentile and red is your biggest gap.</p>
           </div>
           {rows.map(([l, a, b], k) => {
             // One kg scale for the three lifts so rows compare with each other;
@@ -297,7 +294,7 @@ function VersusBody({ inputs, data, scope, vs }: { inputs: Inputs; data: Awaited
 
         <figure className="duel-side">
           <figcaption><b title={them.name}>{them.name}</b><span>{kg(them.bodyweight)} kg bodyweight, {them.federation}</span></figcaption>
-          <BodyFill percentiles={themLit} tones={toneMap} />
+          <BodyMap percentiles={themLit} />
           <div className="duel-total"><span><CountUp value={their.total} format={kg} /></span><small>kg</small></div>
           <p className="sub">{pctText(themPct.total)} percentile, DOTS {them.dots > 0 ? them.dots.toFixed(1) : '—'}</p>
         </figure>

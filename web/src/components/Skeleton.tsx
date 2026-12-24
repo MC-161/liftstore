@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { BodyFill } from './Figure'
+import { BodyMap } from './Figure'
 
 // Loading placeholders in the shape of each screen, built from the screens'
 // own layout classes so they reflow the same way on tablet and phone. The
@@ -36,8 +36,8 @@ function Body({ shape }: { shape: SkeletonShape }) {
               <B w={130} h={40} r={999} style={{ marginTop: 18 }} />
             </div>
             <figure className="stage">
-              <BodyFill percentiles={{ squat: 0, bench: 0, deadlift: 0 }} tones={{ squat: 'tone-1', bench: 'tone-1', deadlift: 'tone-1' }} />
-              <B w={260} h={13} style={{ marginTop: 18 }} />
+              <BodyMap percentiles={{ squat: 0, bench: 0, deadlift: 0 }} />
+              <B w="min(380px, 100%)" h={52} r={12} style={{ marginTop: 16 }} /><B w="min(380px, 100%)" h={14} style={{ marginTop: 18, marginBottom: 80 }} />
             </figure>
             <div className="lifts">
               <B w={90} h={15} /><B w={200} h={12} style={{ marginTop: 10 }} />

@@ -10,7 +10,7 @@ import {
 } from '../api/endpoints'
 import { BuildCard } from '../components/BuildCard'
 import { DistributionChart } from '../components/DistributionChart'
-import { BodyFill, type Tone } from '../components/Figure'
+import { BodyMap, shade } from '../components/Figure'
 import { type Lit } from '../lib/lifts'
 import { CountUp, Roll } from '../lib/motion'
 import { ErrorState, HeaderStrip, Loading } from '../components/Shell'
@@ -105,6 +105,9 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
   const [delta, setDelta] = useState<Delta>(ZERO)
   // Hovering a lift row, legend item or muscle spotlights that lift everywhere.
   const [focus, setFocus] = useState<Lift | null>(null)
+  // Clicking or tapping one keeps it there until it's clicked again.
+  const [picked, setPicked] = useState<Lift | null>(null)
+  const pick = (l: Lift) => setPicked((p) => (p === l ? null : l))
   const put = (l: Lift, v: number) => setDelta((d) => ({ ...d, [l]: v }))
 
   const cdf = useMemo(
@@ -150,13 +153,15 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
   const beyond = cond.n === 0 && heaviest > 0 && cv > heaviest
   const gap = cond.targetMedian - now
 
-  // Tones by live rank: weakest, middle, strongest; the weak lift carries the
-  // accent while it is behind.
+  // The weak lift carries the accent while it is behind.
   const order = [...LIFTS].sort((a, b) => live[a] - live[b])
-  const rankTone: Tone[] = ['tone-1', 'tone-3', 'tone-2']
-  const tones = Object.fromEntries(order.map((l, k) => [l, l === weakest && behind ? 'acc' : rankTone[k]])) as Record<Lift, Tone>
-  const roleOf = (l: Lift) => (tones[l] === 'acc' && order[0] !== l ? 'Behind typical' : ['Weakest', 'Middle', 'Strongest'][order.indexOf(l)])
+  const weak = behind ? weakest : null
   const low = order[0]
+  const top = order[2]
+  // What the figure is showing: the lift pointed at, else the one picked, else
+  // the one the verdict is about.
+  const active = focus ?? picked
+  const shown = active ?? weak ?? low
 
   // The next target: 90th, or 99th once past it.
   const target = data.pt.percentile >= 90 ? { p: 99, r: data.at99 } : { p: 90, r: data.at90 }
@@ -203,7 +208,7 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
   const lead = groupMoved ? `Today your ${weakest} is` : delta[weakest] ? `At ${kg(now)}\u00a0kg your ${weakest} is` : `Your ${weakest} is`
 
   return (
-    <div className={`vstudio${focus ? ` focus-${focus}` : ''}`}>
+    <div className={`vstudio${active ? ` focus-${active}` : ''}`}>
       <section className="vhero">
         <div className="say">
           <p className="eyebrow">{eyebrow}</p>
@@ -277,15 +282,19 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
         </div>
 
         <figure className="stage">
-          <BodyFill percentiles={live} tones={tones} focus={focus} onHover={setFocus} />
-          <ol className="leg">
-            {order.map((l) => (
-              <li key={l} className={`h-${l}`} onMouseEnter={() => setFocus(l)} onMouseLeave={() => setFocus(null)}>
-                <i style={{ background: `var(--${tones[l]})` }} />{LIFT_LABEL[l]} <b>{pctText(live[l])}</b> <span>{roleOf(l)}</span>
-              </li>
+          <BodyMap percentiles={live} weak={weak} named={shown} focus={active} onHover={setFocus} onPick={pick} />
+          <div className="picker" role="group" aria-label="Show a lift on the body">
+            {LIFTS.map((l) => (
+              <button key={l} type="button" className={l === shown ? 'on' : undefined} aria-pressed={l === shown} onClick={() => pick(l)}
+                onPointerEnter={(e) => e.pointerType === 'mouse' && setFocus(l)} onPointerLeave={() => setFocus(null)}>
+                <i style={{ background: shade(live[l], l === weak) }} />{LIFT_LABEL[l]} <b>{pctText(live[l])}</b>
+              </button>
             ))}
-          </ol>
-          <figcaption className="liq">Each muscle group fills to its percentile</figcaption>
+          </div>
+          <div className="reading">
+            <Reading lift={shown} live={live} order={order} kgNow={value(inputs, shown) + delta[shown]} cdf={cdf[shown]} topLift={top} />
+          </div>
+          <figcaption className="liq">Stronger shading means a higher percentile{weak ? ', and red is your weak lift' : ''}. Muscles follow their lift; they aren’t measured one by one.</figcaption>
         </figure>
 
         <div className="lifts">
@@ -298,7 +307,7 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
             const fl = 50 + (Math.min(0, delta[l]) / 40) * 100
             const fw = (Math.abs(delta[l]) / 40) * 100
             return (
-              <div key={l} className={`lift h-${l}${tones[l] === 'acc' ? ' weak' : ''}`} role="group"
+              <div key={l} className={`lift h-${l}${l === weak ? ' weak' : ''}`} role="group"
                 aria-label={`${LIFT_LABEL[l]} ${kg(value(inputs, l) + delta[l])} kg, ${pctText(live[l])} percentile`}
                 onMouseEnter={() => setFocus(l)} onMouseLeave={() => setFocus(null)}>
                 <div className="t">
@@ -411,6 +420,33 @@ function VerdictBody({ inputs, data }: { inputs: Inputs; data: Data }) {
         </div>
       </div>
     </div>
+  )
+}
+
+// What the figure says about one lift: where it stands against the other two,
+// and the kilograms that would bring it level with the best of them.
+function Reading({ lift, live, order, kgNow, cdf, topLift }: { lift: Lift; live: Lit; order: Lift[]; kgNow: number; cdf: Cdf; topLift: Lift }) {
+  const points = (a: Lift, b: Lift) => Math.floor(live[a]) - Math.floor(live[b])
+  if (points(topLift, order[0]) === 0) return <p>All three lifts sit at about the same percentile.</p>
+  if (lift === topLift) {
+    const [a, b] = order
+    const [ga, gb] = [points(lift, a), points(lift, b)]
+    return (
+      <p>
+        <b>Your highest lift.</b> Your {a} sits {ga} percentile {ga === 1 ? 'point' : 'points'} below it
+        {gb === 0 ? ` and your ${b} is level.` : ` and your ${b} ${gb}.`}
+      </p>
+    )
+  }
+  const behind = points(topLift, lift)
+  if (behind === 0) return <p>Level with your {topLift}, your highest lift.</p>
+  // Past the last few results the curve has nothing to aim at.
+  const goal = cdf.empty || live[topLift] >= 99.5 ? 0 : Math.ceil(cdf.valueAt(live[topLift]) / 2.5) * 2.5
+  return (
+    <p>
+      <b>{lift === order[0] ? 'Your lowest lift' : 'Your middle lift'},</b> {behind} percentile {behind === 1 ? 'point' : 'points'} below your {topLift}.
+      {goal > kgNow && <> To rank level with it you’d {lift} <b>{kg(goal)}{'\u00a0'}kg</b>, {kg(goal - kgNow)}{'\u00a0'}kg more.</>}
+    </p>
   )
 }
 

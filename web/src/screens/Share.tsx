@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { conditionalPercentile, percentile } from '../api/endpoints'
-import { BodyFillGroup } from '../components/Figure'
+import { BodyMapGroup } from '../components/Figure'
 import { QrCode } from '../components/QrCode'
 import { ErrorState, HeaderStrip, Loading, MARK_PLATES } from '../components/Shell'
 import { int, kg, LIFT_WIRE, LIFTS, pctNumber, pctSuffix, pctText, type Lift } from '../lib/format'
@@ -228,12 +228,12 @@ function Card({ inputs, data, look, href, label }: {
         <tspan fill={C.text} fontFamily={MONO} fontSize="24">{kg(total(inputs))} kg</tspan> total
       </text>
 
-      {/* the body, filled to each lift's percentile */}
+      {/* the body, each lift's muscles shaded by its percentile */}
       <g transform="translate(640 226) scale(1.1) translate(-34 -4)">
         <ellipse cx="100" cy="408" rx="44" ry="6" fill={C.line} />
         <ellipse cx="300" cy="408" rx="44" ry="6" fill={C.line} />
-        <BodyFillGroup id={`card-${look}`} percentiles={lit}
-          colors={{ lift: tone, sil: C.sil, empty: C.empty, off: C.off, edge: C.bg }} />
+        <BodyMapGroup percentiles={lit} weak={behind ? weakest : null}
+          colors={{ full: C.tone2, accent: C.accent, sil: C.sil, empty: C.empty, off: C.off, edge: C.bg }} />
       </g>
 
       {/* the three lifts */}
